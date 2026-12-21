@@ -254,120 +254,14 @@
     })();
 
     /* =====================================================================
-       2. CONSTANTS, UUID v4 GENERATOR & ICONS
+       2. CONSTANTS, PUTER.JS CONFIG & HELPERS
        ===================================================================== */
     const DB_NAME = 'frameboard_clean_v1';
-    const DB_STORE = 'workspace';
-    const LS_KEY = 'frameboard_clean_v1_state';
-    const SUPA_CFG_KEY = 'frameboard_supabase_cfg_v1';
+    const DB_STORE = 'store';
+    const LS_KEY = 'frameboard_clean_v1';
+    const SUPA_CFG_KEY = 'frameboard_supa_cfg';
     const STORAGE_BUCKET = 'frameboard-media';
     const PUTER_PREFS_KEY = 'frameboard_puter_prefs';
-
-    const PUTER_MODELS = [
-      { id: 'openai/gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare (Default)' },
-      { id: 'openai/gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst' },
-      { id: 'black-forest-labs/flux-2-pro', label: 'FLUX 2 Pro' },
-      { id: 'black-forest-labs/flux-2-klein-9b-base', label: 'FLUX 2 Klein 9B' },
-      { id: 'black-forest-labs/flux-2-klein-4b', label: 'FLUX 2 Klein 4B' },
-      { id: 'x-ai/grok-imagine-image-2.0', label: 'Grok Imagine 2.0' },
-      { id: 'stability-ai/stable-diffusion-3.5-medium', label: 'Stable Diffusion 3.5 Medium' },
-      { id: 'google/gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image' },
-      { id: 'google/gemini-3-pro-image', label: 'Gemini 3 Pro Image' },
-      { id: '__custom__', label: 'Custom model ID…' }
-    ];
-
-    const STYLE_PRESETS = [
-      { id: '', label: 'None', phrase: '' },
-      { id: 'cinematic', label: 'Cinematic Film Still', phrase: 'cinematic film still, natural depth of field, subtle film grain, dramatic lighting' },
-      { id: 'bw_board', label: 'Black & White Storyboard Sketch', phrase: 'black and white film storyboard sketch, expressive ink linework, clear framing and composition' },
-      { id: 'pencil', label: 'Loose Pencil Board', phrase: 'loose graphite pencil storyboard drawing on textured paper, tonal shading' },
-      { id: 'commercial', label: 'Photorealistic Commercial Frame', phrase: 'photorealistic commercial film frame, crisp lighting, clean production design' },
-      { id: 'noir', label: 'Noir High-Contrast', phrase: 'high-contrast noir cinematography, stark chiaroscuro shadows, monochrome' }
-    ];
-
-    function loadPuterPrefs() {
-      try {
-        const raw = localStorage.getItem(PUTER_PREFS_KEY);
-        if (raw) {
-          const p = JSON.parse(raw);
-          return {
-            model: p.model || 'openai/gpt-image-2.6-flare',
-            customModel: p.customModel || '',
-            quality: p.quality || 'low',
-            stylePreset: p.stylePreset || ''
-          };
-        }
-      } catch {}
-      return { model: 'openai/gpt-image-2.6-flare', customModel: '', quality: 'low', stylePreset: '' };
-    }
-
-    function savePuterPrefs() {
-      try { localStorage.setItem(PUTER_PREFS_KEY, JSON.stringify(puterUI.prefs)); } catch {}
-    }
-
-    const puterUI = {
-      prefs: loadPuterPrefs(),
-      target: null, // { type: 'shot'|'mood', id: string|null }
-      prompt: '',
-      aspectRatio: '16:9',
-      useRef: false,
-      generating: false,
-      previewDataUrl: '',
-      previewModel: '',
-      previewPrompt: '',
-      isTempUrl: false,
-      error: '',
-      user: null
-    };
-
-    function genId() {
-      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
-        return window.crypto.randomUUID();
-      }
-      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
-        const r = Math.random() * 16 | 0;
-        return (c === 'x' ? r : (r & 0x3 | 0x8)).toString(16);
-      });
-    }
-
-    const esc = (s = '') => String(s ?? '').replace(/[&<>"']/g, m => ({
-      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[m]));
-
-    const ICONS = {
-      brand: '<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3.2"/>',
-      moodboard: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
-      script: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>',
-      storyboard: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9h20M8 4v16M16 4v16"/>',
-      plan: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M8 14h4M8 18h7"/>',
-      onset: '<path d="M4 11h16v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8z"/><path d="M4 11l3-6h10l3 6"/><path d="m9 15 2 2 4-4"/>',
-      plus: '<path d="M12 5v14M5 12h14"/>',
-      export: '<path d="M12 3v12"/><path d="m7 8 5-5 5 5"/><path d="M5 17v2a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2"/>',
-      more: '<circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
-      chevronDown: '<path d="m6 9 6 6 6-6"/>',
-      chevronUp: '<path d="m18 15-6-6-6 6"/>',
-      chevronLeft: '<path d="m15 18-6-6 6-6"/>',
-      chevronRight: '<path d="m9 18 6-6-6-6"/>',
-      x: '<path d="M18 6 6 18M6 6l12 12"/>',
-      check: '<path d="m5 12 5 5L20 7"/>',
-      trash: '<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>',
-      pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',
-      sparkles: '<path d="m12 3 1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8Z"/>',
-      play: '<polygon points="6 4 20 12 6 20 6 4"/>',
-      alert: '<circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>',
-      undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6.4 2.6L3 13"/>',
-      redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6.4 2.6L21 13"/>',
-      cloud: '<path d="M17.5 19H9a7 7 0 1 1 6.7-9h1.8a4.5 4.5 0 1 1 0 9Z"/>',
-      sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-      arrowUpRight: '<path d="M7 17 17 7M7 7h10v10"/>',
-      image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',
-      copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
-      eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
-      keyboard: '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 8h.01M10 8h.01M14 8h.01M18 8h.01M8 12h.01M12 12h.01M16 12h.01M7 16h10"/>'
-    };
-
-    const icon = (name, size = 15, cls = '') =>
-      `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 ${cls}" aria-hidden="true">${ICONS[name] || ''}</svg>`;
 
     const NAV_TABS = [
       { id: 'moodboard', label: 'Moodboard', icon: 'moodboard' },
@@ -377,12 +271,117 @@
       { id: 'onset', label: 'On Set', icon: 'onset' }
     ];
 
+    const PUTER_MODELS = [
+      { id: 'openai/gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare (Default)' },
+      { id: 'openai/gpt-image-2.6-sunburst', label: 'GPT Image 2.6 Sunburst' },
+      { id: 'black-forest-labs/flux-2-pro', label: 'FLUX.2 Pro' },
+      { id: 'x-ai/grok-imagine-image-2.0', label: 'Grok Imagine 2.0' },
+      { id: 'stability-ai/stable-diffusion-3.5-medium', label: 'Stable Diffusion 3.5 Medium' },
+      { id: 'google/gemini-3.1-flash-image', label: 'Gemini 3.1 Flash Image' },
+      { id: 'google/gemini-3-pro-image', label: 'Gemini 3 Pro Image' },
+      { id: '__custom__', label: 'Custom model ID…' }
+    ];
+
+    const STYLE_PRESETS = [
+      { id: 'none', label: 'None (raw prompt)', phrase: '' },
+      { id: 'storyboard_sketch', label: 'Storyboard Sketch', phrase: 'black and white cinema storyboard pencil sketch, clear blocking, dynamic framing' },
+      { id: 'film_still', label: 'Cinematic Film Still', phrase: 'cinematic film still, natural film grain, moody practical lighting, anamorphic depth of field' },
+      { id: 'commercial', label: 'Clean Commercial', phrase: 'crisp commercial cinematography, controlled studio lighting, clean composition' },
+      { id: 'noir', label: 'High-Contrast Noir', phrase: 'high contrast monochrome noir cinematography, hard directional shadows' },
+      { id: 'concept_art', label: 'Painted Concept Art', phrase: 'painterly film concept art frame, rich atmosphere, wide establishing perspective' }
+    ];
+
+    const puterUI = {
+      user: null,
+      target: null,
+      prompt: '',
+      aspectRatio: '16:9',
+      useRef: false,
+      generating: false,
+      error: '',
+      previewDataUrl: '',
+      isTempUrl: false,
+      previewModel: '',
+      previewPrompt: '',
+      prefs: (function loadPuterPrefs() {
+        const defaults = {
+          model: 'openai/gpt-image-2.6-flare',
+          customModel: '',
+          stylePreset: 'none',
+          quality: 'low'
+        };
+        try {
+          const raw = localStorage.getItem(PUTER_PREFS_KEY);
+          if (raw) return { ...defaults, ...JSON.parse(raw) };
+        } catch {}
+        return defaults;
+      })()
+    };
+
+    function savePuterPrefs() {
+      try { localStorage.setItem(PUTER_PREFS_KEY, JSON.stringify(puterUI.prefs)); } catch {}
+    }
+
+    function genId() {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        return window.crypto.randomUUID();
+      }
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = (Math.random() * 16) | 0;
+        return (c === 'x' ? r : ((r & 0x3) | 0x8)).toString(16);
+      });
+    }
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function icon(name, size = 16, cls = '') {
+      const paths = {
+        brand: '<rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="12" cy="12" r="3"/>',
+        moodboard: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+        script: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/>',
+        storyboard: '<rect x="2" y="4" width="20" height="16" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="12" y1="10" x2="12" y2="20"/>',
+        plan: '<rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>',
+        onset: '<polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/>',
+        plus: '<line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>',
+        export: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>',
+        more: '<circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
+        undo: '<polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/>',
+        redo: '<polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/>',
+        cloud: '<path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/>',
+        sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 3v4M21 5h-4"/>',
+        keyboard: '<rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="8" x2="6" y2="8"/><line x1="10" y1="8" x2="10" y2="8"/><line x1="14" y1="8" x2="14" y2="8"/><line x1="18" y1="8" x2="18" y2="8"/><line x1="7" y1="16" x2="17" y2="16"/>',
+        trash: '<polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>',
+        x: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
+        copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+        eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+        image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/>',
+        arrowUpRight: '<line x1="7" y1="17" x2="17" y2="7"/><polyline points="7 7 17 7 17 17"/>',
+        pen: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+        play: '<polygon points="5 3 19 12 5 21 5 3"/>',
+        check: '<polyline points="20 6 9 17 4 12"/>',
+        chevronDown: '<polyline points="6 9 12 15 18 9"/>',
+        chevronUp: '<polyline points="18 15 12 9 6 15"/>',
+        chevronLeft: '<polyline points="15 18 9 12 15 6"/>',
+        chevronRight: '<polyline points="9 18 15 12 9 6"/>',
+        alert: '<path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+        sun: '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>'
+      };
+      return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="${cls}" aria-hidden="true">${paths[name] || ''}</svg>`;
+    }
+
     /* =====================================================================
-       3. SUPABASE SQL SCHEMA (100% VERBATIM MATCH WITH JS QUERIES)
+       3. SUPABASE SQL SCHEMA (NO-AUTH / ANON KEY ACCESS, IDEMPOTENT)
        ===================================================================== */
-    const SUPABASE_SQL = `-- FrameBoard Supabase Schema (Idempotent)
+    const SUPABASE_SQL = `-- FrameBoard Supabase Schema (No-Auth / Direct Key Access, Idempotent)
 -- Tables: fb_projects, fb_shots, fb_mood_items, fb_schedule_blocks
--- Storage bucket: frameboard-media (public read, owner-scoped write)
+-- Storage bucket: frameboard-media (public read, anon/authenticated write)
 
 CREATE OR REPLACE FUNCTION public.fb_set_updated_at()
 RETURNS trigger
@@ -396,7 +395,6 @@ $$;
 
 CREATE TABLE IF NOT EXISTS public.fb_projects (
   id text PRIMARY KEY,
-  user_id uuid NOT NULL DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE,
   title text NOT NULL,
   script text NOT NULL DEFAULT '',
   days jsonb NOT NULL DEFAULT '[]'::jsonb,
@@ -408,7 +406,6 @@ CREATE TABLE IF NOT EXISTS public.fb_projects (
 CREATE TABLE IF NOT EXISTS public.fb_shots (
   id text PRIMARY KEY,
   project_id text NOT NULL REFERENCES public.fb_projects(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE,
   scene_num integer NOT NULL DEFAULT 1,
   scene_title text NOT NULL DEFAULT '',
   story_order integer NOT NULL DEFAULT 0,
@@ -439,7 +436,6 @@ CREATE TABLE IF NOT EXISTS public.fb_shots (
 CREATE TABLE IF NOT EXISTS public.fb_mood_items (
   id text PRIMARY KEY,
   project_id text NOT NULL REFERENCES public.fb_projects(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE,
   title text NOT NULL DEFAULT '',
   note text NOT NULL DEFAULT '',
   kind text NOT NULL DEFAULT 'image' CHECK (kind IN ('image','sketch','note')),
@@ -456,7 +452,6 @@ CREATE TABLE IF NOT EXISTS public.fb_mood_items (
 CREATE TABLE IF NOT EXISTS public.fb_schedule_blocks (
   id text PRIMARY KEY,
   project_id text NOT NULL REFERENCES public.fb_projects(id) ON DELETE CASCADE,
-  user_id uuid NOT NULL DEFAULT auth.uid() REFERENCES auth.users(id) ON DELETE CASCADE,
   day_id text NOT NULL,
   kind text NOT NULL DEFAULT 'note' CHECK (kind IN ('meal','move','break','note')),
   title text NOT NULL DEFAULT '',
@@ -467,14 +462,25 @@ CREATE TABLE IF NOT EXISTS public.fb_schedule_blocks (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- Safe migration if upgrading from an older auth-based FrameBoard schema
+DO $$
+DECLARE
+  t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['fb_projects','fb_shots','fb_mood_items','fb_schedule_blocks'] LOOP
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = t AND column_name = 'user_id'
+    ) THEN
+      EXECUTE format('ALTER TABLE public.%I ALTER COLUMN user_id DROP NOT NULL', t);
+    END IF;
+  END LOOP;
+END $$;
+
 -- Indexes
-CREATE INDEX IF NOT EXISTS idx_fb_projects_user ON public.fb_projects(user_id);
 CREATE INDEX IF NOT EXISTS idx_fb_shots_project ON public.fb_shots(project_id);
-CREATE INDEX IF NOT EXISTS idx_fb_shots_user ON public.fb_shots(user_id);
 CREATE INDEX IF NOT EXISTS idx_fb_mood_project ON public.fb_mood_items(project_id);
-CREATE INDEX IF NOT EXISTS idx_fb_mood_user ON public.fb_mood_items(user_id);
 CREATE INDEX IF NOT EXISTS idx_fb_blocks_project ON public.fb_schedule_blocks(project_id);
-CREATE INDEX IF NOT EXISTS idx_fb_blocks_user ON public.fb_schedule_blocks(user_id);
 
 -- Updated-at triggers
 DROP TRIGGER IF EXISTS trg_fb_projects_updated ON public.fb_projects;
@@ -489,14 +495,14 @@ CREATE TRIGGER trg_fb_mood_updated BEFORE UPDATE ON public.fb_mood_items FOR EAC
 DROP TRIGGER IF EXISTS trg_fb_blocks_updated ON public.fb_schedule_blocks;
 CREATE TRIGGER trg_fb_blocks_updated BEFORE UPDATE ON public.fb_schedule_blocks FOR EACH ROW EXECUTE FUNCTION public.fb_set_updated_at();
 
--- Grants
-GRANT USAGE ON SCHEMA public TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_projects TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_shots TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_mood_items TO authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_schedule_blocks TO authenticated;
+-- Grants for anon and authenticated (no sign-in required)
+GRANT USAGE ON SCHEMA public TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_projects TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_shots TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_mood_items TO anon, authenticated;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_schedule_blocks TO anon, authenticated;
 
--- Strict Row Level Security (RLS)
+-- Row Level Security (permissive for personal/private URL + Anon Key usage)
 ALTER TABLE public.fb_projects ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fb_shots ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fb_mood_items ENABLE ROW LEVEL SECURITY;
@@ -504,58 +510,35 @@ ALTER TABLE public.fb_schedule_blocks ENABLE ROW LEVEL SECURITY;
 
 -- fb_projects policies
 DROP POLICY IF EXISTS fb_projects_select ON public.fb_projects;
-CREATE POLICY fb_projects_select ON public.fb_projects FOR SELECT TO authenticated USING (user_id = auth.uid());
 DROP POLICY IF EXISTS fb_projects_insert ON public.fb_projects;
-CREATE POLICY fb_projects_insert ON public.fb_projects FOR INSERT TO authenticated WITH CHECK (user_id = auth.uid());
 DROP POLICY IF EXISTS fb_projects_update ON public.fb_projects;
-CREATE POLICY fb_projects_update ON public.fb_projects FOR UPDATE TO authenticated USING (user_id = auth.uid()) WITH CHECK (user_id = auth.uid());
 DROP POLICY IF EXISTS fb_projects_delete ON public.fb_projects;
-CREATE POLICY fb_projects_delete ON public.fb_projects FOR DELETE TO authenticated USING (user_id = auth.uid());
+DROP POLICY IF EXISTS fb_projects_all ON public.fb_projects;
+CREATE POLICY fb_projects_all ON public.fb_projects FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 -- fb_shots policies
 DROP POLICY IF EXISTS fb_shots_select ON public.fb_shots;
-CREATE POLICY fb_shots_select ON public.fb_shots FOR SELECT TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_shots_insert ON public.fb_shots;
-CREATE POLICY fb_shots_insert ON public.fb_shots FOR INSERT TO authenticated
-  WITH CHECK (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_shots_update ON public.fb_shots;
-CREATE POLICY fb_shots_update ON public.fb_shots FOR UPDATE TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()))
-  WITH CHECK (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_shots_delete ON public.fb_shots;
-CREATE POLICY fb_shots_delete ON public.fb_shots FOR DELETE TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
+DROP POLICY IF EXISTS fb_shots_all ON public.fb_shots;
+CREATE POLICY fb_shots_all ON public.fb_shots FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 -- fb_mood_items policies
 DROP POLICY IF EXISTS fb_mood_select ON public.fb_mood_items;
-CREATE POLICY fb_mood_select ON public.fb_mood_items FOR SELECT TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_mood_insert ON public.fb_mood_items;
-CREATE POLICY fb_mood_insert ON public.fb_mood_items FOR INSERT TO authenticated
-  WITH CHECK (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_mood_update ON public.fb_mood_items;
-CREATE POLICY fb_mood_update ON public.fb_mood_items FOR UPDATE TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()))
-  WITH CHECK (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_mood_delete ON public.fb_mood_items;
-CREATE POLICY fb_mood_delete ON public.fb_mood_items FOR DELETE TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
+DROP POLICY IF EXISTS fb_mood_all ON public.fb_mood_items;
+CREATE POLICY fb_mood_all ON public.fb_mood_items FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 -- fb_schedule_blocks policies
 DROP POLICY IF EXISTS fb_blocks_select ON public.fb_schedule_blocks;
-CREATE POLICY fb_blocks_select ON public.fb_schedule_blocks FOR SELECT TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_blocks_insert ON public.fb_schedule_blocks;
-CREATE POLICY fb_blocks_insert ON public.fb_schedule_blocks FOR INSERT TO authenticated
-  WITH CHECK (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_blocks_update ON public.fb_schedule_blocks;
-CREATE POLICY fb_blocks_update ON public.fb_schedule_blocks FOR UPDATE TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()))
-  WITH CHECK (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
 DROP POLICY IF EXISTS fb_blocks_delete ON public.fb_schedule_blocks;
-CREATE POLICY fb_blocks_delete ON public.fb_schedule_blocks FOR DELETE TO authenticated
-  USING (user_id = auth.uid() AND EXISTS (SELECT 1 FROM public.fb_projects p WHERE p.id = project_id AND p.user_id = auth.uid()));
+DROP POLICY IF EXISTS fb_blocks_all ON public.fb_schedule_blocks;
+CREATE POLICY fb_blocks_all ON public.fb_schedule_blocks FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 
 -- Realtime publication (idempotent)
 DO $$
@@ -578,21 +561,18 @@ VALUES ('frameboard-media', 'frameboard-media', true)
 ON CONFLICT (id) DO NOTHING;
 
 DROP POLICY IF EXISTS fb_media_read ON storage.objects;
-CREATE POLICY fb_media_read ON storage.objects FOR SELECT TO public
-  USING (bucket_id = 'frameboard-media');
-
 DROP POLICY IF EXISTS fb_media_insert ON storage.objects;
-CREATE POLICY fb_media_insert ON storage.objects FOR INSERT TO authenticated
-  WITH CHECK (bucket_id = 'frameboard-media' AND (storage.foldername(name))[1] = auth.uid()::text);
-
 DROP POLICY IF EXISTS fb_media_update ON storage.objects;
-CREATE POLICY fb_media_update ON storage.objects FOR UPDATE TO authenticated
-  USING (bucket_id = 'frameboard-media' AND (storage.foldername(name))[1] = auth.uid()::text)
-  WITH CHECK (bucket_id = 'frameboard-media' AND (storage.foldername(name))[1] = auth.uid()::text);
-
 DROP POLICY IF EXISTS fb_media_delete ON storage.objects;
-CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
-  USING (bucket_id = 'frameboard-media' AND (storage.foldername(name))[1] = auth.uid()::text);
+CREATE POLICY fb_media_read ON storage.objects FOR SELECT TO anon, authenticated
+  USING (bucket_id = 'frameboard-media');
+CREATE POLICY fb_media_insert ON storage.objects FOR INSERT TO anon, authenticated
+  WITH CHECK (bucket_id = 'frameboard-media');
+CREATE POLICY fb_media_update ON storage.objects FOR UPDATE TO anon, authenticated
+  USING (bucket_id = 'frameboard-media')
+  WITH CHECK (bucket_id = 'frameboard-media');
+CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO anon, authenticated
+  USING (bucket_id = 'frameboard-media');
 `;
 
     /* =====================================================================
@@ -626,15 +606,14 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     const supa = {
       cfg: { url: '', anonKey: '', autoSync: true, useStorage: true },
       client: null,
-      session: null,
+      connected: false,
       channel: null,
-      status: 'local', // 'local' | 'signed_out' | 'syncing' | 'synced' | 'error'
+      status: 'local', // 'local' | 'syncing' | 'synced' | 'error'
       lastError: '',
       lastSyncedAt: null,
       cloudCounts: { projects: 0, shots: 0 },
       isApplyingRemote: false,
       modalTab: 'connection',
-      authMode: 'signin',
       showKey: false,
       conflictPrompt: null
     };
@@ -733,7 +712,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
         try { localStorage.setItem(LS_KEY, JSON.stringify(payload)); } catch {}
       }, 150);
 
-      if (scheduleCloud && !supa.isApplyingRemote && supa.client && supa.session && supa.cfg.autoSync) {
+      if (scheduleCloud && !supa.isApplyingRemote && supa.client && supa.connected && supa.cfg.autoSync) {
         clearTimeout(syncPushTimer);
         syncPushTimer = setTimeout(() => { pushAllToCloud(true); }, 600);
       }
@@ -787,16 +766,17 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     /* =====================================================================
-       6. SUPABASE CLIENT, AUTH, STORAGE, SYNC & REALTIME
+       6. SUPABASE CLIENT, STORAGE, SYNC & REALTIME (NO SIGN-IN)
        ===================================================================== */
     function translateSupaError(err) {
       if (!err) return 'Unknown error';
       const code = String(err.code || '');
       const msg = String(err.message || err);
-      if (code === '42P01' || msg.includes('does not exist')) return 'Tables not found — run the Database SQL tab.';
-      if (code === '42501' || msg.toLowerCase().includes('row-level security') || msg.toLowerCase().includes('permission denied')) return 'RLS policy blocked — sign in and verify policies.';
-      if (msg.toLowerCase().includes('email not confirmed')) return 'Email not confirmed — check your inbox.';
-      if (msg.toLowerCase().includes('invalid api key') || msg.toLowerCase().includes('jwt')) return 'Invalid API key or session expired.';
+      if (code === '42P01' || msg.includes('does not exist')) return 'Tables not found — run the SQL from the Database SQL tab in your Supabase SQL Editor.';
+      if (code === '42501' || msg.toLowerCase().includes('row-level security') || msg.toLowerCase().includes('permission denied')) {
+        return 'RLS policy blocked access without sign-in. Re-run the updated SQL from the Database SQL tab in your Supabase SQL Editor.';
+      }
+      if (msg.toLowerCase().includes('invalid api key') || msg.toLowerCase().includes('jwt')) return 'Invalid Supabase Publishable / Anon Key.';
       if (msg.toLowerCase().includes('failed to fetch') || msg.toLowerCase().includes('network')) return 'Network error — check Supabase URL or connection.';
       return msg;
     }
@@ -809,7 +789,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
 
     function syncDotColor() {
       if (supa.status === 'synced') return '#10b981';   // emerald
-      if (supa.status === 'syncing' || supa.status === 'signed_out') return '#f59e0b'; // amber
+      if (supa.status === 'syncing') return '#f59e0b';  // amber
       if (supa.status === 'error') return '#ef4444';    // red
       return '#98989f';                                 // gray = local only
     }
@@ -817,7 +797,6 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     function syncStatusLabel() {
       if (supa.status === 'synced') return 'Synced';
       if (supa.status === 'syncing') return 'Syncing';
-      if (supa.status === 'signed_out') return 'Signed out';
       if (supa.status === 'error') return 'Error';
       return 'Local only';
     }
@@ -829,69 +808,55 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
 
     async function initSupabaseClient(showToast = false) {
       if (!supa.cfg.url || !supa.cfg.anonKey) {
-        supa.client = null; supa.session = null; teardownRealtime();
+        supa.client = null;
+        supa.connected = false;
+        teardownRealtime();
         setSupaStatus('local');
         return false;
       }
       if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        supa.connected = false;
         setSupaStatus('error', 'Supabase CDN unavailable (offline mode).');
         if (showToast) toast('Offline — Supabase library unavailable');
         return false;
       }
       try {
-        supa.client = window.supabase.createClient(supa.cfg.url, supa.cfg.anonKey, {
-          auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
-        });
-        const { data, error } = await supa.client.auth.getSession();
-        if (error) throw error;
-        supa.session = data?.session || null;
-        supa.client.auth.onAuthStateChange((_event, session) => {
-          const prevUser = supa.session?.user?.id;
-          supa.session = session;
-          if (session?.user?.id && session.user.id !== prevUser) {
-            onUserSignedIn();
-          } else if (!session) {
-            teardownRealtime();
-            setSupaStatus('signed_out');
-          }
-          if (document.getElementById('supa-modal-body')) renderSupabaseModal();
-        });
+        setSupaStatus('syncing');
+        supa.client = window.supabase.createClient(supa.cfg.url, supa.cfg.anonKey);
 
-        if (supa.session) {
-          setSupaStatus('synced');
-          await refreshCloudCounts();
-          if (supa.cfg.autoSync) setupRealtime();
-        } else {
-          setSupaStatus('signed_out');
-        }
+        // Lightweight connectivity & RLS verification
+        const { error: pingErr } = await supa.client.from('fb_projects').select('id').limit(1);
+        if (pingErr) throw pingErr;
+
+        supa.connected = true;
+        if (supa.cfg.autoSync) setupRealtime();
+        await onCloudConnected();
+        if (showToast) toast('Connected to Supabase');
         return true;
       } catch (e) {
+        supa.connected = false;
         setSupaStatus('error', translateSupaError(e));
         if (showToast) toast(supa.lastError);
         return false;
       }
     }
 
-    async function onUserSignedIn() {
-      setSupaStatus('syncing');
-      if (supa.cfg.autoSync) setupRealtime();
+    async function onCloudConnected() {
       try {
         await refreshCloudCounts();
         const hasLocal = state.projects.length > 0;
         const hasCloud = supa.cloudCounts.projects > 0;
         if (hasCloud && !hasLocal) {
-          await pullAllFromCloud();
+          await pullAllFromCloud(true);
           toast('Pulled cloud projects');
         } else if (hasLocal && !hasCloud) {
           supa.conflictPrompt = 'offer_push';
           setSupaStatus('synced');
           if (document.getElementById('supa-modal-body')) renderSupabaseModal();
-          else openSupabaseModal('connection');
         } else if (hasLocal && hasCloud) {
           supa.conflictPrompt = 'both_exist';
           setSupaStatus('synced');
           if (document.getElementById('supa-modal-body')) renderSupabaseModal();
-          else openSupabaseModal('connection');
         } else {
           setSupaStatus('synced');
         }
@@ -901,7 +866,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     async function refreshCloudCounts() {
-      if (!supa.client || !supa.session) return;
+      if (!supa.client || !supa.connected) return;
       const [pRes, sRes] = await Promise.all([
         supa.client.from('fb_projects').select('id', { count: 'exact', head: true }),
         supa.client.from('fb_shots').select('id', { count: 'exact', head: true })
@@ -921,7 +886,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     async function uploadMediaIfNeeded(projectId, itemId, imageUrl, imageData) {
-      if (!supa.cfg.useStorage || !supa.client || !supa.session) {
+      if (!supa.cfg.useStorage || !supa.client || !supa.connected) {
         return { image_url: imageUrl || '', image_data: imageData || '' };
       }
       if (imageUrl && /^https?:\/\//i.test(imageUrl) && !imageData) {
@@ -931,7 +896,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
         return { image_url: imageUrl || '', image_data: imageData || '' };
       }
       try {
-        const path = `${supa.session.user.id}/${projectId}/${itemId}.jpg`;
+        const path = `${projectId}/${itemId}.jpg`;
         const blob = dataUrlToBlob(imageData);
         const { error } = await supa.client.storage.from(STORAGE_BUCKET).upload(path, blob, {
           contentType: blob.type || 'image/jpeg',
@@ -947,7 +912,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     async function flushPendingDeletes() {
-      if (!supa.client || !supa.session) return;
+      if (!supa.client || !supa.connected) return;
       const order = ['fb_shots', 'fb_mood_items', 'fb_schedule_blocks', 'fb_projects'];
       for (const table of order) {
         const ids = state.pendingDeletes[table] || [];
@@ -958,8 +923,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     async function pushAllToCloud(silent = false) {
-      if (!supa.client || !supa.session) return;
-      const uid = supa.session.user.id;
+      if (!supa.client || !supa.connected) return;
       setSupaStatus('syncing');
       try {
         await flushPendingDeletes();
@@ -968,7 +932,6 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
         if (state.projects.length) {
           const projRows = state.projects.map(p => ({
             id: p.id,
-            user_id: uid,
             title: p.title || 'Untitled',
             script: p.script || '',
             days: Array.isArray(p.days) ? p.days : [],
@@ -979,7 +942,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
           if (pe) throw pe;
         }
 
-        // 2. Upsert child tables with explicit user_id
+        // 2. Upsert child tables directly (no user_id)
         for (const p of state.projects) {
           const shots = p.shots || [];
           if (shots.length) {
@@ -990,7 +953,6 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
               shotRows.push({
                 id: s.id,
                 project_id: p.id,
-                user_id: uid,
                 scene_num: Number.isFinite(Number(s.scene_num)) ? Number(s.scene_num) : 1,
                 scene_title: s.scene_title || '',
                 story_order: Number(s.story_order) || 0,
@@ -1030,7 +992,6 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
               moodRows.push({
                 id: m.id,
                 project_id: p.id,
-                user_id: uid,
                 title: m.title || '',
                 note: m.note || '',
                 kind: ['image', 'sketch', 'note'].includes(m.kind) ? m.kind : 'image',
@@ -1052,7 +1013,6 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
             const blockRows = blocks.map(b => ({
               id: b.id,
               project_id: p.id,
-              user_id: uid,
               day_id: b.day_id,
               kind: ['meal', 'move', 'break', 'note'].includes(b.kind) ? b.kind : 'note',
               title: b.title || '',
@@ -1080,7 +1040,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     async function pullAllFromCloud(silent = false) {
-      if (!supa.client || !supa.session) return;
+      if (!supa.client || !supa.connected) return;
       setSupaStatus('syncing');
       supa.isApplyingRemote = true;
       try {
@@ -1132,7 +1092,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     async function mergeLocalAndCloud() {
-      if (!supa.client || !supa.session) return;
+      if (!supa.client || !supa.connected) return;
       setSupaStatus('syncing');
       supa.isApplyingRemote = true;
       try {
@@ -1214,20 +1174,18 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
 
     function setupRealtime() {
       teardownRealtime();
-      if (!supa.client || !supa.session || !supa.cfg.autoSync) return;
-      const uid = supa.session.user.id;
-      const filter = `user_id=eq.${uid}`;
+      if (!supa.client || !supa.connected || !supa.cfg.autoSync) return;
       let rtTimer = null;
       const schedulePull = () => {
         if (supa.isApplyingRemote) return;
         clearTimeout(rtTimer);
         rtTimer = setTimeout(() => pullAllFromCloud(true), 450);
       };
-      supa.channel = supa.client.channel(`fb-sync-${uid}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_projects', filter }, schedulePull)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_shots', filter }, schedulePull)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_mood_items', filter }, schedulePull)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_schedule_blocks', filter }, schedulePull)
+      supa.channel = supa.client.channel('fb-sync-direct')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_projects' }, schedulePull)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_shots' }, schedulePull)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_mood_items' }, schedulePull)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_schedule_blocks' }, schedulePull)
         .subscribe();
     }
 
@@ -1505,7 +1463,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     /* =====================================================================
-       11. SUPABASE SYNC MODAL (TAB 1: CONNECTION & ACCOUNT, TAB 2: SQL)
+       11. SUPABASE SYNC MODAL (TAB 1: CONNECTION, TAB 2: DATABASE SQL)
        ===================================================================== */
     function openSupabaseModal(tab = 'connection') {
       closePopovers();
@@ -1514,7 +1472,6 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     function renderSupabaseModal() {
-      const signedIn = Boolean(supa.session?.user);
       const localShots = state.projects.reduce((sum, p) => sum + (p.shots || []).length, 0);
 
       document.getElementById('modal-root').innerHTML = `
@@ -1532,7 +1489,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
 
             <div class="px-5 pt-3 pb-2 border-b" style="border-color:var(--border);">
               <div class="inline-flex fb-track rounded-full p-0.5 text-xs font-medium">
-                <button onclick="supa.modalTab='connection';renderSupabaseModal()" class="px-3.5 py-1 rounded-full ${supa.modalTab === 'connection' ? 'fb-pill-active' : 'opacity-65'}">Connection & Account</button>
+                <button onclick="supa.modalTab='connection';renderSupabaseModal()" class="px-3.5 py-1 rounded-full ${supa.modalTab === 'connection' ? 'fb-pill-active' : 'opacity-65'}">Connection</button>
                 <button onclick="supa.modalTab='sql';renderSupabaseModal()" class="px-3.5 py-1 rounded-full ${supa.modalTab === 'sql' ? 'fb-pill-active' : 'opacity-65'}">Database SQL</button>
               </div>
             </div>
@@ -1542,8 +1499,8 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
                 <ol class="list-decimal list-inside space-y-1 text-[11px]" style="color:var(--ink-muted);">
                   <li>Open your Supabase project → SQL Editor.</li>
                   <li>Click Copy SQL below and paste into a new query.</li>
-                  <li>Run the query to create tables, RLS policies, Realtime & Storage bucket.</li>
-                  <li>Return to Connection & Account, save your URL/key, and sign in.</li>
+                  <li>Run the query to create tables, no-auth RLS policies, Realtime & Storage bucket.</li>
+                  <li>Return to Connection, enter your Project URL and Anon Key, and click Save & Connect.</li>
                 </ol>
                 <div class="flex justify-end">
                   <button onclick="copySupaSQL()" class="h-8 px-3.5 rounded-full fb-btn-primary font-semibold flex items-center gap-1.5">${icon('copy', 13)}Copy SQL</button>
@@ -1564,91 +1521,62 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
                       <button onclick="supa.showKey=!supa.showKey;renderSupabaseModal()" aria-label="Toggle visibility" class="h-9 px-3 rounded-lg fb-btn-ghost">${icon('eye', 14)}</button>
                     </div>
                   </div>
+                  <p class="text-[10.5px] leading-relaxed" style="color:var(--ink-muted);">Direct key-only sync — without sign-in, anyone with your project URL and anon key can access these tables. Intended for personal/private browser-stored configs.</p>
                   <div class="flex flex-wrap items-center gap-2 pt-1">
                     <button onclick="saveAndConnectSupa()" class="h-9 px-4 rounded-full fb-btn-primary font-semibold">Save & Connect</button>
                     ${supa.cfg.url ? `<button onclick="disconnectSupa()" class="h-9 px-3.5 rounded-full fb-btn-ghost">Disconnect</button>` : ''}
                   </div>
                 </div>
 
-                ${supa.client ? `
+                ${supa.client && supa.connected ? `
                   <div class="h-px" style="background:var(--border);"></div>
-                  ${!signedIn ? `
-                    <div class="flex flex-col gap-2.5">
-                      <div class="inline-flex self-start fb-track rounded-full p-0.5 text-[11px] font-medium">
-                        <button onclick="supa.authMode='signin';renderSupabaseModal()" class="px-3 py-1 rounded-full ${supa.authMode === 'signin' ? 'fb-pill-active' : 'opacity-65'}">Sign In</button>
-                        <button onclick="supa.authMode='signup';renderSupabaseModal()" class="px-3 py-1 rounded-full ${supa.authMode === 'signup' ? 'fb-pill-active' : 'opacity-65'}">Sign Up</button>
+                  <div class="flex flex-col gap-3">
+                    <div class="flex flex-col gap-2">
+                      <label class="flex items-center justify-between cursor-pointer">
+                        <span>Auto-sync & Realtime</span>
+                        <input type="checkbox" ${supa.cfg.autoSync ? 'checked' : ''} onchange="supa.cfg.autoSync=this.checked;saveSupaCfg();this.checked?setupRealtime():teardownRealtime();" class="w-4 h-4 accent-black dark:accent-white" />
+                      </label>
+                      <label class="flex items-center justify-between cursor-pointer">
+                        <span>Upload images to Storage (${STORAGE_BUCKET})</span>
+                        <input type="checkbox" ${supa.cfg.useStorage ? 'checked' : ''} onchange="supa.cfg.useStorage=this.checked;saveSupaCfg();" class="w-4 h-4 accent-black dark:accent-white" />
+                      </label>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2 text-[11px]">
+                      <div class="p-2.5 rounded-xl fb-card">
+                        <div style="color:var(--ink-muted);">Local</div>
+                        <div class="font-semibold tabular">${state.projects.length} projects · ${localShots} shots</div>
                       </div>
-                      <div class="grid sm:grid-cols-2 gap-2">
-                        <div>
-                          <label class="text-[10px] font-medium" style="color:var(--ink-muted);">Email</label>
-                          <input id="supa-email" type="email" class="w-full mt-1 h-9 px-3 rounded-lg fb-input" />
-                        </div>
-                        <div>
-                          <label class="text-[10px] font-medium" style="color:var(--ink-muted);">Password</label>
-                          <input id="supa-pass" type="password" class="w-full mt-1 h-9 px-3 rounded-lg fb-input" />
-                        </div>
-                      </div>
-                      <div>
-                        <button onclick="submitSupaAuth()" class="h-9 px-4 rounded-full fb-btn-primary font-semibold">${supa.authMode === 'signin' ? 'Sign In' : 'Create Account'}</button>
+                      <div class="p-2.5 rounded-xl fb-card">
+                        <div style="color:var(--ink-muted);">Cloud</div>
+                        <div class="font-semibold tabular">${supa.cloudCounts.projects} projects · ${supa.cloudCounts.shots} shots</div>
                       </div>
                     </div>
-                  ` : `
-                    <div class="flex flex-col gap-3">
-                      <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl fb-card">
-                        <div class="min-w-0">
-                          <div class="text-[10px]" style="color:var(--ink-muted);">Signed in</div>
-                          <div class="font-medium truncate">${esc(supa.session.user.email || '')}</div>
-                        </div>
-                        <button onclick="signOutSupa()" class="h-8 px-3 rounded-full fb-btn-ghost text-[11px]">Sign Out</button>
-                      </div>
 
-                      <div class="flex flex-col gap-2">
-                        <label class="flex items-center justify-between cursor-pointer">
-                          <span>Auto-sync & Realtime</span>
-                          <input type="checkbox" ${supa.cfg.autoSync ? 'checked' : ''} onchange="supa.cfg.autoSync=this.checked;saveSupaCfg();this.checked?setupRealtime():teardownRealtime();" class="w-4 h-4 accent-black dark:accent-white" />
-                        </label>
-                        <label class="flex items-center justify-between cursor-pointer">
-                          <span>Upload images to Storage (${STORAGE_BUCKET})</span>
-                          <input type="checkbox" ${supa.cfg.useStorage ? 'checked' : ''} onchange="supa.cfg.useStorage=this.checked;saveSupaCfg();" class="w-4 h-4 accent-black dark:accent-white" />
-                        </label>
+                    ${supa.conflictPrompt === 'offer_push' ? `
+                      <div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                        <span>Local projects found, cloud is empty.</span>
+                        <button onclick="pushAllToCloud(false)" class="h-7 px-3 rounded-full fb-btn-primary font-semibold">Push Local → Cloud</button>
                       </div>
-
-                      <div class="grid grid-cols-2 gap-2 text-[11px]">
-                        <div class="p-2.5 rounded-xl fb-card">
-                          <div style="color:var(--ink-muted);">Local</div>
-                          <div class="font-semibold tabular">${state.projects.length} projects · ${localShots} shots</div>
-                        </div>
-                        <div class="p-2.5 rounded-xl fb-card">
-                          <div style="color:var(--ink-muted);">Cloud</div>
-                          <div class="font-semibold tabular">${supa.cloudCounts.projects} projects · ${supa.cloudCounts.shots} shots</div>
+                    ` : supa.conflictPrompt === 'both_exist' ? `
+                      <div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 flex flex-col gap-2 text-[11px]">
+                        <span>Both Local and Cloud have projects. Choose sync action:</span>
+                        <div class="flex flex-wrap gap-1.5">
+                          <button onclick="mergeLocalAndCloud()" class="h-7 px-3 rounded-full fb-btn-primary font-semibold">Sync Now (Merge newest)</button>
+                          <button onclick="pullAllFromCloud(false)" class="h-7 px-3 rounded-full fb-btn-ghost">Pull Cloud</button>
+                          <button onclick="pushAllToCloud(false)" class="h-7 px-3 rounded-full fb-btn-ghost">Push Local</button>
                         </div>
                       </div>
+                    ` : ''}
 
-                      ${supa.conflictPrompt === 'offer_push' ? `
-                        <div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                          <span>Local projects found, cloud is empty.</span>
-                          <button onclick="pushAllToCloud(false)" class="h-7 px-3 rounded-full fb-btn-primary font-semibold">Push Local → Cloud</button>
-                        </div>
-                      ` : supa.conflictPrompt === 'both_exist' ? `
-                        <div class="p-3 rounded-xl border border-amber-500/40 bg-amber-500/10 flex flex-col gap-2 text-[11px]">
-                          <span>Both Local and Cloud have projects. Choose sync action:</span>
-                          <div class="flex flex-wrap gap-1.5">
-                            <button onclick="mergeLocalAndCloud()" class="h-7 px-3 rounded-full fb-btn-primary font-semibold">Merge (newest updated_at)</button>
-                            <button onclick="pullAllFromCloud(false)" class="h-7 px-3 rounded-full fb-btn-ghost">Pull Cloud</button>
-                            <button onclick="pushAllToCloud(false)" class="h-7 px-3 rounded-full fb-btn-ghost">Push Local</button>
-                          </div>
-                        </div>
-                      ` : ''}
-
-                      <div class="flex flex-wrap gap-2">
-                        <button onclick="mergeLocalAndCloud()" class="h-9 px-3.5 rounded-full fb-btn-primary font-semibold">Sync / Merge</button>
-                        <button onclick="pushAllToCloud(false)" class="h-9 px-3.5 rounded-full fb-btn-ghost">Push Local → Cloud</button>
-                        <button onclick="pullAllFromCloud(false)" class="h-9 px-3.5 rounded-full fb-btn-ghost">Pull Cloud → Local</button>
-                      </div>
-
-                      ${supa.lastSyncedAt ? `<div class="text-[10.5px] font-mono" style="color:var(--ink-muted);">Last synced: ${new Date(supa.lastSyncedAt).toLocaleString()}</div>` : ''}
+                    <div class="flex flex-wrap gap-2">
+                      <button onclick="mergeLocalAndCloud()" class="h-9 px-3.5 rounded-full fb-btn-primary font-semibold">Sync Now</button>
+                      <button onclick="pushAllToCloud(false)" class="h-9 px-3.5 rounded-full fb-btn-ghost">Push Local</button>
+                      <button onclick="pullAllFromCloud(false)" class="h-9 px-3.5 rounded-full fb-btn-ghost">Pull Cloud</button>
                     </div>
-                  `}
+
+                    ${supa.lastSyncedAt ? `<div class="text-[10.5px] font-mono" style="color:var(--ink-muted);">Last synced: ${new Date(supa.lastSyncedAt).toLocaleString()}</div>` : ''}
+                  </div>
                 ` : ''}
               `}
             </div>
@@ -1661,6 +1589,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
       supa.cfg.anonKey = (document.getElementById('supa-key')?.value || '').trim();
       saveSupaCfg();
       if (!supa.cfg.url || !supa.cfg.anonKey) {
+        supa.connected = false;
         setSupaStatus('local', 'Enter both Project URL and Anon Key.');
         return renderSupabaseModal();
       }
@@ -1669,45 +1598,16 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     }
 
     async function disconnectSupa() {
-      if (supa.client) { try { await supa.client.auth.signOut(); } catch {} }
       teardownRealtime();
-      supa.client = null; supa.session = null;
-      supa.cfg.url = ''; supa.cfg.anonKey = '';
+      supa.client = null;
+      supa.connected = false;
+      supa.conflictPrompt = null;
+      supa.cfg.url = '';
+      supa.cfg.anonKey = '';
       saveSupaCfg();
       setSupaStatus('local', '');
       renderSupabaseModal();
       toast('Disconnected Supabase');
-    }
-
-    async function submitSupaAuth() {
-      const email = (document.getElementById('supa-email')?.value || '').trim();
-      const password = document.getElementById('supa-pass')?.value || '';
-      if (!email || !password) return toast('Enter email and password');
-      setSupaStatus('syncing');
-      try {
-        const res = supa.authMode === 'signin'
-          ? await supa.client.auth.signInWithPassword({ email, password })
-          : await supa.client.auth.signUp({ email, password });
-        if (res.error) throw res.error;
-        if (supa.authMode === 'signup' && !res.data.session) {
-          setSupaStatus('signed_out');
-          toast('Account created — check email to confirm');
-        }
-        renderSupabaseModal();
-      } catch (e) {
-        setSupaStatus('error', translateSupaError(e));
-        renderSupabaseModal();
-      }
-    }
-
-    async function signOutSupa() {
-      if (supa.client) await supa.client.auth.signOut();
-      teardownRealtime();
-      supa.session = null;
-      supa.conflictPrompt = null;
-      setSupaStatus('signed_out');
-      renderSupabaseModal();
-      toast('Signed out');
     }
 
     function copySupaSQL() {
@@ -1778,7 +1678,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     function deleteProjectConfirm(id) {
       const p = state.projects.find(x => x.id === id); if (!p) return;
       closePopovers();
-      openConfirm('Delete Project?', `Permanently remove "${p.title || 'Untitled'}" locally and from Supabase (if signed in).`, async () => {
+      openConfirm('Delete Project?', `Permanently remove "${p.title || 'Untitled'}" locally and from Supabase (if connected).`, async () => {
         recordPendingDelete('fb_projects', id);
         (p.shots || []).forEach(s => recordPendingDelete('fb_shots', s.id));
         (p.mood || []).forEach(m => recordPendingDelete('fb_mood_items', m.id));
@@ -1789,7 +1689,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
           state.activeDayId = getProj()?.days?.[0]?.id || null;
         }
         persistLocal(false);
-        if (supa.client && supa.session) await flushPendingDeletes();
+        if (supa.client && supa.connected) await flushPendingDeletes();
         renderAll();
         toast('Project deleted');
       }, true);
@@ -1798,7 +1698,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO authenticated
     function clearAllDataConfirm() {
       closePopovers();
       openConfirm('Clear All Data?', 'Delete all local projects and synced cloud projects.', async () => {
-        if (supa.client && supa.session) {
+        if (supa.client && supa.connected) {
           const ids = state.projects.map(p => p.id);
           if (ids.length) {
             try { await supa.client.from('fb_projects').delete().in('id', ids); } catch {}
