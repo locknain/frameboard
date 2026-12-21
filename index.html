@@ -210,6 +210,7 @@
       #app-shell, #popover-root, #drawer-root, #modal-root, #film-root, #toast-root { display: none !important; }
       #print-sheet { display: block !important; width: 100%; background: #ffffff !important; color: #000000 !important; }
       .print-avoid { break-inside: avoid; page-break-inside: avoid; }
+      .print-scene-break { break-before: page; page-break-before: always; }
     }
   </style>
 </head>
@@ -419,6 +420,7 @@ CREATE TABLE IF NOT EXISTS public.fb_shots (
   shot_size text NOT NULL DEFAULT '',
   angle text NOT NULL DEFAULT '',
   movement text NOT NULL DEFAULT '',
+  composition text NOT NULL DEFAULT '',
   fps text NOT NULL DEFAULT '',
   location text NOT NULL DEFAULT '',
   cast_list text NOT NULL DEFAULT '',
@@ -476,6 +478,7 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+ALTER TABLE public.fb_shots ADD COLUMN IF NOT EXISTS composition text NOT NULL DEFAULT '';
 
 -- Indexes
 CREATE INDEX IF NOT EXISTS idx_fb_shots_project ON public.fb_shots(project_id);
@@ -966,6 +969,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO anon, authenticat
                 shot_size: s.shot_size || '',
                 angle: s.angle || '',
                 movement: s.movement || '',
+                composition: s.composition || '',
                 fps: s.fps || '',
                 location: s.location || '',
                 cast_list: s.cast_list || '',
@@ -1334,6 +1338,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO anon, authenticat
       shot_size: '',
       angle: '',
       movement: '',
+      composition: '',
       fps: '',
       location: '',
       cast_list: '',
@@ -2047,7 +2052,7 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO anon, authenticat
 
     function shotCardHtml(s, p) {
       const imgSrc = s.image_url || s.image_data || '';
-      const specs = [s.shot_size, s.lens, s.movement, s.fps ? `${s.fps}fps` : ''].filter(Boolean);
+      const specs = [s.shot_size, s.lens, s.movement, s.composition, s.fps ? `${s.fps}fps` : ''].filter(Boolean);
       const day = (p.days || []).find(d => d.id === s.day_id);
       const slot = day ? computeTimeline(day, p).items.find(i => i.kind === 'shot' && i.id === s.id) : null;
       const dayStr = day ? `${day.label}${slot?.startStr ? ' · ' + slot.startStr : ''}` : '';
@@ -2380,7 +2385,21 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO anon, authenticat
                 ${imgSrc ? `<div class="aspect-video bg-black relative"><img src="${imgSrc}" class="w-full h-full object-cover" /></div>` : ''}
                 <div class="p-5 flex flex-col gap-3">
                   <div class="flex items-center gap-2"><span class="px-2.5 py-0.5 rounded-md fb-btn-primary font-display font-bold text-xs tabular">${esc(s.label)}</span><h2 class="font-display font-semibold text-base">${esc(s.title)}</h2></div>
-                  <div><label class="text-[10px] font-medium" style="color:var(--ink-muted);">Notes</label><textarea rows="2" oninput="updateShot('${s.id}','notes',this.value,false)" class="w-full mt-1 p-2.5 rounded-lg fb-input text-xs resize-none">${esc(s.notes)}</textarea></div>
+                  <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                    <div class="p-2.5 rounded-xl" style="background:var(--bg-track);">
+                      <div class="text-[10px] font-medium" style="color:var(--ink-muted);">Camera</div>
+                      <div class="text-xs font-mono mt-0.5 min-h-[1rem] break-words">${esc(s.camera)}</div>
+                    </div>
+                    <div class="p-2.5 rounded-xl" style="background:var(--bg-track);">
+                      <div class="text-[10px] font-medium" style="color:var(--ink-muted);">Lens</div>
+                      <div class="text-xs font-mono mt-0.5 min-h-[1rem] break-words">${esc(s.lens)}</div>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1 p-2.5 rounded-xl" style="background:var(--bg-track);">
+                      <div class="text-[10px] font-medium" style="color:var(--ink-muted);">Composition</div>
+                      <div class="text-xs font-mono mt-0.5 min-h-[1rem] break-words">${esc(s.composition)}</div>
+                    </div>
+                  </div>
+                  <div><label class="text-[10px] font-medium" style="color:var(--ink-muted);">Action</label><textarea rows="2" oninput="updateShot('${s.id}','action',this.value,false)" class="w-full mt-1 p-2.5 rounded-lg fb-input text-xs resize-none">${esc(s.action)}</textarea></div>
                   <button onclick="cycleShotStatus('${s.id}')" class="h-12 rounded-xl text-xs font-semibold uppercase ${badge(s.status)}">${esc(s.status)}</button>
                   <div class="flex justify-between pt-2 border-t" style="border-color:var(--border);">
                     <button onclick="state.onsetIdx=Math.max(0,${idx - 1});renderAll()" class="h-9 px-4 rounded-full fb-btn-ghost text-xs">Prev</button>
@@ -2449,11 +2468,8 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO anon, authenticat
               </label>
               <div class="grid grid-cols-3 gap-2">${f('Camera', 'camera')}${f('Lens', 'lens')}${f('FPS', 'fps')}</div>
               <div class="grid grid-cols-3 gap-2">${f('Shot Size', 'shot_size')}${f('Angle', 'angle')}${f('Movement', 'movement')}</div>
+              ${f('Composition', 'composition')}
               <div class="grid grid-cols-2 gap-2">${f('Location', 'location')}${f('Cast', 'cast_list')}</div>
-              <div>
-                <label class="text-[10px] font-medium" style="color:var(--ink-muted);">Department Tags</label>
-                <input value="${esc((s.dept_tags || []).join(', '))}" oninput="updateShot('${s.id}','dept_tags',this.value.split(',').map(x=>x.trim()).filter(Boolean),false)" class="w-full mt-1 h-9 px-2.5 rounded-lg fb-input" />
-              </div>
               <div class="grid grid-cols-2 gap-2">
                 ${f('Minutes', 'duration_min', 'number')}
                 <div>
@@ -3207,7 +3223,46 @@ CREATE POLICY fb_media_delete ON storage.objects FOR DELETE TO anon, authenticat
     function printStoryboard() {
       const p = getProj(); if (!p) return;
       recomputeShotLabels(p);
-      document.getElementById('print-sheet').innerHTML = `<div style="padding:18px;font-family:Poppins,sans-serif;"><h1 style="font-family:Montserrat,sans-serif;font-size:17px;margin-bottom:12px;">${esc(p.title)}</h1><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">${(p.shots || []).map(s => { const img = s.image_url || s.image_data || ''; return `<div class="print-avoid" style="border:1px solid #ddd;border-radius:8px;overflow:hidden;">${img ? `<img src="${img}" style="width:100%;aspect-ratio:16/9;object-fit:cover;"/>` : ''}<div style="padding:8px;font-size:11px;"><strong>${esc(s.label)} ${esc(s.title)}</strong><div>${esc(s.action)}</div><div style="color:#555;margin-top:3px;">${[s.shot_size, s.lens, s.movement].filter(Boolean).join(' · ')}</div></div></div>`; }).join('')}</div></div>`;
+      const assigned = (p.shots || []).filter(s => s.assigned !== false);
+      const unassigned = (p.shots || []).filter(s => s.assigned === false).sort((a, b) => (a.story_order || 0) - (b.story_order || 0));
+      const sceneNums = Array.from(new Set(assigned.map(s => Number(s.scene_num) || 1))).sort((a, b) => a - b);
+
+      const sections = sceneNums.map(sn => {
+        const scShots = assigned.filter(s => (Number(s.scene_num) || 1) === sn).sort((a, b) => (a.story_order || 0) - (b.story_order || 0));
+        const scTitle = scShots.find(s => s.scene_title)?.scene_title || '';
+        return {
+          badge: String(sn),
+          heading: scTitle || `Scene ${sn}`,
+          shots: scShots
+        };
+      });
+      if (unassigned.length) {
+        sections.push({ badge: 'U', heading: 'Unassigned', shots: unassigned });
+      }
+
+      const cardHtml = s => {
+        const img = s.image_url || s.image_data || '';
+        return `<div class="print-avoid" style="border:1px solid #ddd;border-radius:8px;overflow:hidden;">${img ? `<img src="${img}" style="width:100%;aspect-ratio:16/9;object-fit:cover;"/>` : ''}<div style="padding:8px;font-size:11px;"><strong>${esc(s.label)} ${esc(s.title)}</strong><div>${esc(s.action)}</div><div style="color:#555;margin-top:3px;">${[s.shot_size, s.lens, s.movement].filter(Boolean).join(' · ')}</div></div></div>`;
+      };
+
+      const bodyHtml = sections.length
+        ? sections.map((sec, idx) => `
+            <section class="${idx > 0 ? 'print-scene-break' : ''}" style="display:block;padding-top:4px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:8px;margin-bottom:12px;border-bottom:1.5px solid #111;">
+                <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+                  <span style="display:inline-block;padding:2px 7px;border-radius:5px;background:#111;color:#fff;font-family:Montserrat,sans-serif;font-weight:700;font-size:11px;-webkit-print-color-adjust:exact;print-color-adjust:exact;">${esc(sec.badge)}</span>
+                  <h2 style="margin:0;font-family:Montserrat,sans-serif;font-size:15px;font-weight:700;">${esc(sec.heading)}</h2>
+                </div>
+                <div style="font-size:11px;color:#555;white-space:nowrap;">${esc(p.title)} · ${sec.shots.length} ${sec.shots.length === 1 ? 'shot' : 'shots'}</div>
+              </div>
+              <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:12px;">
+                ${sec.shots.map(cardHtml).join('')}
+              </div>
+            </section>
+          `).join('')
+        : `<h1 style="font-family:Montserrat,sans-serif;font-size:17px;margin-bottom:12px;">${esc(p.title)}</h1>`;
+
+      document.getElementById('print-sheet').innerHTML = `<div style="padding:18px;font-family:Poppins,sans-serif;">${bodyHtml}</div>`;
       closeModal(); setTimeout(() => window.print(), 120);
     }
 
