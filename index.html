@@ -681,6 +681,7 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
     const LS_KEY = 'frameboard_clean_v1';
     const SUPA_CFG_KEY = 'frameboard_supa_cfg_v1';
     const PENDING_DEL_KEY = 'frameboard_pending_del_v1';
+    const SYNC_META_KEY = 'frameboard_sync_meta_v1';
     const PUTER_PREFS_KEY = 'frameboard_puter_prefs';
     const THEME_KEY = 'frameboard_theme_v1';
     const STORAGE_BUCKET = 'frameboard-media';
@@ -1074,14 +1075,36 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       historyFuture.length = 0;
     }
 
+    function syncDeletesForRestore(prevProjects, nextProjects) {
+      const collect = list => {
+        const sets = { projects: new Set(), shots: new Set(), mood_items: new Set(), schedule_blocks: new Set() };
+        (list || []).forEach(p => {
+          sets.projects.add(p.id);
+          (p.shots || []).forEach(s => sets.shots.add(s.id));
+          (p.mood_items || []).forEach(m => sets.mood_items.add(m.id));
+          (p.schedule_blocks || []).forEach(b => sets.schedule_blocks.add(b.id));
+        });
+        return sets;
+      };
+      const prev = collect(prevProjects);
+      const next = collect(nextProjects);
+      ['projects', 'shots', 'mood_items', 'schedule_blocks'].forEach(k => {
+        prev[k].forEach(id => { if (!next[k].has(id)) recordPendingDelete(k, id); });
+        supa.pendingDeletes[k] = (supa.pendingDeletes[k] || []).filter(id => !next[k].has(id));
+      });
+      savePendingDeletes();
+    }
+
     function undo() {
       if (!historyPast.length) return toast('Nothing to undo');
+      const prevProjects = state.projects;
       historyFuture.push(JSON.stringify({ projects: state.projects, activeProjectId: state.activeProjectId }));
       const snap = JSON.parse(historyPast.pop());
       historyLock = true;
       state.projects = (snap.projects || []).map(normalizeProject);
       state.activeProjectId = snap.activeProjectId;
       historyLock = false;
+      syncDeletesForRestore(prevProjects, state.projects);
       commit(true, false);
       renderAll();
       toast('Undid last change');
@@ -1089,12 +1112,14 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
 
     function redo() {
       if (!historyFuture.length) return toast('Nothing to redo');
+      const prevProjects = state.projects;
       historyPast.push(JSON.stringify({ projects: state.projects, activeProjectId: state.activeProjectId }));
       const snap = JSON.parse(historyFuture.pop());
       historyLock = true;
       state.projects = (snap.projects || []).map(normalizeProject);
       state.activeProjectId = snap.activeProjectId;
       historyLock = false;
+      syncDeletesForRestore(prevProjects, state.projects);
       commit(true, false);
       renderAll();
       toast('Redid change');
@@ -1105,26 +1130,72 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       const p = getProj();
       if (p) p.updated_at = new Date().toISOString();
       saveLocalStore();
-      if (scheduleCloud && !supa.isApplyingRemote && supa.client && supa.connected && supa.cfg.autoSync) {
+      if (scheduleCloud && !supa.isApplyingRemote && supa.cfg.url && supa.cfg.key) {
         supa.hasUnsyncedLocal = true;
-        clearTimeout(syncPushTimer);
-        syncPushTimer = setTimeout(() => { syncPushTimer = null; pushAllToCloud(true); }, 600);
+        saveSyncMeta();
+        if (supa.client && supa.connected) {
+          clearTimeout(syncPushTimer);
+          syncPushTimer = setTimeout(() => { syncPushTimer = null; pushAllToCloud(true); }, 350);
+        }
       }
     }
 
     /* =====================================================================
-       SECTION 4: SUPABASE KEY-ONLY SYNC ENGINE (NO AUTH / NO SIGN-IN)
+       SECTION 4: SUPABASE KEY-ONLY AUTO-SYNC ENGINE (NO AUTH / NO MANUAL SYNC)
        ===================================================================== */
     function loadSupaCfg() {
       try {
         const raw = JSON.parse(localStorage.getItem(SUPA_CFG_KEY) || '{}');
-        return { url: (raw.url || '').trim(), key: (raw.key || '').trim(), autoSync: raw.autoSync !== false };
+        return { url: (raw.url || '').trim(), key: (raw.key || '').trim() };
       } catch {
-        return { url: '', key: '', autoSync: true };
+        return { url: '', key: '' };
       }
     }
     function saveSupaCfg() {
       try { localStorage.setItem(SUPA_CFG_KEY, JSON.stringify(supa.cfg)); } catch {}
+    }
+
+    function emptySyncedIds() {
+      return { projects: [], shots: [], mood_items: [], schedule_blocks: [] };
+    }
+    function loadSyncMeta() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SYNC_META_KEY) || '{}');
+        const ids = raw.syncedIds || {};
+        return {
+          hasUnsyncedLocal: !!raw.hasUnsyncedLocal,
+          syncedIds: {
+            projects: Array.isArray(ids.projects) ? ids.projects : [],
+            shots: Array.isArray(ids.shots) ? ids.shots : [],
+            mood_items: Array.isArray(ids.mood_items) ? ids.mood_items : [],
+            schedule_blocks: Array.isArray(ids.schedule_blocks) ? ids.schedule_blocks : []
+          }
+        };
+      } catch {
+        return { hasUnsyncedLocal: false, syncedIds: emptySyncedIds() };
+      }
+    }
+    function saveSyncMeta() {
+      try {
+        localStorage.setItem(SYNC_META_KEY, JSON.stringify({
+          hasUnsyncedLocal: !!supa.hasUnsyncedLocal,
+          syncedIds: supa.syncedIds
+        }));
+      } catch {}
+    }
+    function collectCurrentIds(projects) {
+      const ids = emptySyncedIds();
+      (projects || []).forEach(p => {
+        ids.projects.push(p.id);
+        (p.shots || []).forEach(s => ids.shots.push(s.id));
+        (p.mood_items || []).forEach(m => ids.mood_items.push(m.id));
+        (p.schedule_blocks || []).forEach(b => ids.schedule_blocks.push(b.id));
+      });
+      return ids;
+    }
+    function tsMs(iso) {
+      const t = Date.parse(iso || '');
+      return Number.isFinite(t) ? t : 0;
     }
 
     function loadPendingDeletes() {
@@ -1154,10 +1225,12 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
     let syncPushTimer = null;
     let rtChannel = null;
     let rtTimer = null;
+    const initSyncMeta = loadSyncMeta();
 
     const supa = {
       cfg: loadSupaCfg(),
       pendingDeletes: loadPendingDeletes(),
+      syncedIds: initSyncMeta.syncedIds,
       client: null,
       connected: false,
       status: 'offline',
@@ -1167,11 +1240,10 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       isApplyingRemote: false,
       isPushing: false,
       needsRepush: false,
-      hasUnsyncedLocal: false,
+      hasUnsyncedLocal: initSyncMeta.hasUnsyncedLocal,
       ignoreRealtimeUntil: 0,
       modalTab: 'connection',
-      showKey: false,
-      conflictPrompt: null
+      showKey: false
     };
 
     function setSupaStatus(status, errMsg = '') {
@@ -1180,7 +1252,7 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       const dot = document.getElementById('header-status-dot');
       if (dot) {
         dot.className = `status-dot ${status === 'connected' ? 'connected' : status === 'syncing' ? 'syncing' : status === 'error' ? 'error' : ''}`;
-        dot.title = errMsg ? `Sync error: ${errMsg}` : status === 'connected' ? 'Supabase connected' : status === 'syncing' ? 'Syncing...' : 'Local-only storage';
+        dot.title = errMsg ? `Sync error: ${errMsg}` : status === 'connected' ? 'Supabase auto-sync active' : status === 'syncing' ? 'Syncing...' : 'Local-only storage';
       }
     }
 
@@ -1211,28 +1283,15 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
         supa.client = window.supabase.createClient(supa.cfg.url, supa.cfg.key, {
           auth: { persistSession: false, autoRefreshToken: false }
         });
-        const test = await supa.client.from('fb_projects').select('id', { count: 'exact' }).limit(5);
+        const test = await supa.client.from('fb_projects').select('id', { count: 'exact' }).limit(1);
         if (test.error) throw test.error;
         supa.connected = true;
         setSupaStatus('connected');
 
-        const sCount = await supa.client.from('fb_shots').select('id', { count: 'exact', head: true });
-        supa.cloudCounts = { projects: test.count || 0, shots: sCount.count || 0 };
-
         subscribeRealtime();
+        await autoSyncWithCloud(!showFeedback);
 
-        const hasCloud = (supa.cloudCounts.projects || 0) > 0;
-        const hasLocal = state.projects.length > 0;
-        if (hasCloud && hasLocal && showFeedback) {
-          supa.conflictPrompt = { cloudProjects: supa.cloudCounts.projects, cloudShots: supa.cloudCounts.shots, localProjects: state.projects.length };
-          if (document.getElementById('supa-modal-body')) renderSupabaseModal();
-        } else if (hasCloud && !hasLocal) {
-          await pullAllFromCloud(true);
-        } else if (!hasCloud && hasLocal && showFeedback) {
-          await pushAllToCloud(false);
-        }
-
-        if (showFeedback) toast('Connected to Supabase');
+        if (showFeedback && supa.status === 'connected') toast('Connected — auto-sync active');
         return true;
       } catch (e) {
         supa.connected = false;
@@ -1245,15 +1304,19 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
     }
 
     function disconnectSupabase() {
+      if (syncPushTimer) { clearTimeout(syncPushTimer); syncPushTimer = null; }
+      if (rtTimer) { clearTimeout(rtTimer); rtTimer = null; }
       if (rtChannel && supa.client) {
         try { supa.client.removeChannel(rtChannel); } catch {}
       }
       rtChannel = null;
       supa.client = null;
       supa.connected = false;
-      supa.conflictPrompt = null;
-      supa.cfg = { url: '', key: '', autoSync: true };
+      supa.cfg = { url: '', key: '' };
+      supa.syncedIds = emptySyncedIds();
+      supa.hasUnsyncedLocal = false;
       saveSupaCfg();
+      saveSyncMeta();
       setSupaStatus('offline');
       toast('Disconnected from Supabase');
       if (document.getElementById('supa-modal-body')) renderSupabaseModal();
@@ -1275,6 +1338,10 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
         supa.pendingDeletes[key] = [];
       }
       savePendingDeletes();
+    }
+
+    function hasPendingDeletes() {
+      return ['projects', 'shots', 'mood_items', 'schedule_blocks'].some(k => (supa.pendingDeletes[k] || []).length > 0);
     }
 
     function dataUrlToBlob(dataUrl) {
@@ -1301,7 +1368,28 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       }
     }
 
-    async function pushAllToCloud(silent = false) {
+    function renderAllPreserveFocus() {
+      const ae = document.activeElement;
+      const activeId = ae?.id || '';
+      const selStart = (ae && typeof ae.selectionStart === 'number') ? ae.selectionStart : null;
+      const selEnd = (ae && typeof ae.selectionEnd === 'number') ? ae.selectionEnd : null;
+      const scrollY = window.scrollY;
+      const scriptScroll = activeId === 'script-editor' ? ae.scrollTop : null;
+      renderAll();
+      if (activeId) {
+        const next = document.getElementById(activeId);
+        if (next) {
+          next.focus();
+          if (selStart !== null && typeof next.setSelectionRange === 'function') {
+            try { next.setSelectionRange(selStart, selEnd ?? selStart); } catch {}
+          }
+          if (scriptScroll !== null) next.scrollTop = scriptScroll;
+        }
+      }
+      if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
+    }
+
+    async function pushAllToCloud(silent = true) {
       if (!supa.client || !supa.connected) return;
       if (supa.isPushing) { supa.needsRepush = true; return; }
       if (syncPushTimer) { clearTimeout(syncPushTimer); syncPushTimer = null; }
@@ -1312,12 +1400,18 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       try {
         await flushPendingDeletes();
 
+        const delProj = new Set(supa.pendingDeletes.projects || []);
+        const delShot = new Set(supa.pendingDeletes.shots || []);
+        const delMood = new Set(supa.pendingDeletes.mood_items || []);
+        const delBlk = new Set(supa.pendingDeletes.schedule_blocks || []);
+
         const projRows = [];
         const shotRows = [];
         const moodRows = [];
         const blockRows = [];
 
         for (const p of state.projects) {
+          if (delProj.has(p.id)) continue;
           projRows.push({
             id: p.id,
             name: p.name || '',
@@ -1330,6 +1424,7 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
           });
 
           for (const s of p.shots) {
+            if (delShot.has(s.id)) continue;
             if (!s.image_url && s.image_data && s.image_data.startsWith('data:image/')) {
               const url = await uploadImageToCloud(s.image_data, p.id, 'shots', s.id);
               if (url) s.image_url = url;
@@ -1367,6 +1462,7 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
           }
 
           for (const m of p.mood_items) {
+            if (delMood.has(m.id)) continue;
             if (!m.image_url && m.image_data && m.image_data.startsWith('data:image/')) {
               const url = await uploadImageToCloud(m.image_data, p.id, 'mood', m.id);
               if (url) m.image_url = url;
@@ -1389,6 +1485,7 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
           }
 
           for (const b of p.schedule_blocks) {
+            if (delBlk.has(b.id)) continue;
             blockRows.push({
               id: b.id,
               project_id: p.id,
@@ -1423,34 +1520,40 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
 
         saveLocalStore();
         supa.cloudCounts = { projects: projRows.length, shots: shotRows.length };
+        supa.syncedIds = collectCurrentIds(state.projects);
         supa.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         setSupaStatus('connected');
-        if (!silent) toast('Pushed all projects to Supabase');
       } catch (e) {
         pushFailed = true;
         setSupaStatus('error', translateSupaError(e));
         if (!silent) toast(supa.lastError, 4000);
       } finally {
         supa.isPushing = false;
-        supa.ignoreRealtimeUntil = Date.now() + 2000;
+        supa.ignoreRealtimeUntil = Date.now() + 2500;
         if (supa.needsRepush) {
           supa.needsRepush = false;
           supa.hasUnsyncedLocal = true;
+          saveSyncMeta();
           clearTimeout(syncPushTimer);
           syncPushTimer = setTimeout(() => { syncPushTimer = null; pushAllToCloud(true); }, 200);
         } else if (!pushFailed && !syncPushTimer) {
           supa.hasUnsyncedLocal = false;
+          saveSyncMeta();
         }
       }
       if (document.getElementById('supa-modal-body')) renderSupabaseModal();
     }
 
-    async function pullAllFromCloud(silent = false) {
+    async function autoSyncWithCloud(silent = true) {
       if (!supa.client || !supa.connected) return;
-      if (silent && (supa.isPushing || syncPushTimer || supa.hasUnsyncedLocal || Date.now() < supa.ignoreRealtimeUntil)) return;
+      if (supa.isApplyingRemote || supa.isPushing) return;
+      if (silent && syncPushTimer) return;
       setSupaStatus('syncing');
       supa.isApplyingRemote = true;
+      let shouldPushAfter = false;
       try {
+        if (hasPendingDeletes()) await flushPendingDeletes();
+
         const [pRes, sRes, mRes, bRes] = await Promise.all([
           supa.client.from('fb_projects').select('*').order('updated_at', { ascending: true }),
           supa.client.from('fb_shots').select('*').order('story_order', { ascending: true }),
@@ -1462,97 +1565,145 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
         if (mRes.error) throw mRes.error;
         if (bRes.error) throw bRes.error;
 
-        if (silent && (supa.isPushing || syncPushTimer || supa.hasUnsyncedLocal || Date.now() < supa.ignoreRealtimeUntil)) return;
-        if (!silent) supa.hasUnsyncedLocal = false;
-
-        // Preserve locally cached base64 image_data when image_url matches
-        const localShotCache = new Map();
-        const localMoodCache = new Map();
-        state.projects.forEach(p => {
-          p.shots.forEach(s => { if (s.image_data) localShotCache.set(s.id, { url: s.image_url, data: s.image_data }); });
-          p.mood_items.forEach(m => { if (m.image_data) localMoodCache.set(m.id, { url: m.image_url, data: m.image_data }); });
-        });
+        if (silent && (supa.isPushing || syncPushTimer || Date.now() < supa.ignoreRealtimeUntil)) {
+          supa.isApplyingRemote = false;
+          return;
+        }
 
         const delProj = new Set(supa.pendingDeletes.projects || []);
         const delShot = new Set(supa.pendingDeletes.shots || []);
         const delMood = new Set(supa.pendingDeletes.mood_items || []);
         const delBlk = new Set(supa.pendingDeletes.schedule_blocks || []);
 
-        const projects = (pRes.data || []).filter(p => !delProj.has(p.id)).map(p => {
-          const shots = (sRes.data || []).filter(s => s.project_id === p.id && !delShot.has(s.id)).map(s => {
-            const cached = localShotCache.get(s.id);
-            return { ...s, image_data: s.image_data || (cached && cached.url === s.image_url ? cached.data : '') };
+        const syncedProj = new Set(supa.syncedIds.projects || []);
+        const syncedShot = new Set(supa.syncedIds.shots || []);
+        const syncedMood = new Set(supa.syncedIds.mood_items || []);
+        const syncedBlk = new Set(supa.syncedIds.schedule_blocks || []);
+
+        let needsPush = false;
+        let localChanged = false;
+
+        const reconcileItems = (localArr, cloudArr, syncedSet, delSet, isImageTable) => {
+          const lMap = new Map(localArr.filter(x => !delSet.has(x.id)).map(x => [x.id, x]));
+          const cMap = new Map(cloudArr.filter(x => !delSet.has(x.id)).map(x => [x.id, x]));
+          const out = [];
+
+          cMap.forEach((cr, id) => {
+            const lr = lMap.get(id);
+            if (!lr) {
+              localChanged = true;
+              out.push(isImageTable ? { ...cr, image_data: cr.image_data || '' } : { ...cr });
+            } else {
+              const lTs = tsMs(lr.updated_at);
+              const cTs = tsMs(cr.updated_at);
+              if (lTs > cTs) {
+                needsPush = true;
+                out.push(lr);
+              } else {
+                if (cTs > lTs || (isImageTable && (cr.image_url || '') !== (lr.image_url || ''))) {
+                  localChanged = true;
+                }
+                const keepCached = isImageTable && !cr.image_data && lr.image_data && cr.image_url && lr.image_url === cr.image_url;
+                out.push(isImageTable ? { ...cr, image_data: cr.image_data || (keepCached ? lr.image_data : '') } : { ...cr });
+              }
+            }
           });
-          const mood_items = (mRes.data || []).filter(m => m.project_id === p.id && !delMood.has(m.id)).map(m => {
-            const cached = localMoodCache.get(m.id);
-            return { ...m, image_data: m.image_data || (cached && cached.url === m.image_url ? cached.data : '') };
+
+          lMap.forEach((lr, id) => {
+            if (cMap.has(id)) return;
+            if (syncedSet.has(id)) {
+              localChanged = true;
+            } else {
+              needsPush = true;
+              out.push(lr);
+            }
           });
-          const schedule_blocks = (bRes.data || []).filter(b => b.project_id === p.id && !delBlk.has(b.id));
-          return normalizeProject({ ...p, shots, mood_items, schedule_blocks });
+
+          return out;
+        };
+
+        const cProjects = (pRes.data || []).filter(p => !delProj.has(p.id));
+        const cShots = (sRes.data || []).filter(s => !delShot.has(s.id));
+        const cMoods = (mRes.data || []).filter(m => !delMood.has(m.id));
+        const cBlocks = (bRes.data || []).filter(b => !delBlk.has(b.id));
+
+        const lProjMap = new Map(state.projects.filter(p => !delProj.has(p.id)).map(p => [p.id, p]));
+        const cProjMap = new Map(cProjects.map(p => [p.id, p]));
+
+        const mergedProjects = [];
+
+        cProjMap.forEach((cp, id) => {
+          const lp = lProjMap.get(id);
+          const projShots = reconcileItems(lp ? lp.shots : [], cShots.filter(s => s.project_id === id), syncedShot, delShot, true);
+          const projMoods = reconcileItems(lp ? lp.mood_items : [], cMoods.filter(m => m.project_id === id), syncedMood, delMood, true);
+          const projBlocks = reconcileItems(lp ? lp.schedule_blocks : [], cBlocks.filter(b => b.project_id === id), syncedBlk, delBlk, false);
+
+          let base = cp;
+          if (!lp) {
+            localChanged = true;
+          } else {
+            const lTs = tsMs(lp.updated_at);
+            const cTs = tsMs(cp.updated_at);
+            if (lTs > cTs) {
+              base = lp;
+              needsPush = true;
+            } else if (cTs > lTs) {
+              localChanged = true;
+            }
+          }
+          mergedProjects.push(normalizeProject({ ...base, shots: projShots, mood_items: projMoods, schedule_blocks: projBlocks }));
         });
 
-        state.projects = projects;
-        if (!state.projects.some(p => p.id === state.activeProjectId)) {
-          state.activeProjectId = state.projects[0]?.id || null;
+        lProjMap.forEach((lp, id) => {
+          if (cProjMap.has(id)) return;
+          if (syncedProj.has(id)) {
+            localChanged = true;
+          } else {
+            needsPush = true;
+            mergedProjects.push(normalizeProject(lp));
+          }
+        });
+
+        const cloudKnownIds = {
+          projects: cProjects.map(p => p.id),
+          shots: cShots.map(s => s.id),
+          mood_items: cMoods.map(m => m.id),
+          schedule_blocks: cBlocks.map(b => b.id)
+        };
+        supa.syncedIds = cloudKnownIds;
+        supa.cloudCounts = { projects: cProjects.length, shots: cShots.length };
+
+        if (localChanged) {
+          state.projects = mergedProjects;
+          if (!state.projects.some(p => p.id === state.activeProjectId)) {
+            state.activeProjectId = state.projects[0]?.id || null;
+          }
+          saveLocalStore();
+          renderAllPreserveFocus();
         }
-        supa.cloudCounts = { projects: projects.length, shots: (sRes.data || []).length };
-        supa.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        saveLocalStore();
-        setSupaStatus('connected');
-        renderAll();
-        if (!silent) toast('Pulled latest data from Supabase');
+
+        if (needsPush || supa.hasUnsyncedLocal) {
+          shouldPushAfter = true;
+          supa.hasUnsyncedLocal = true;
+          saveSyncMeta();
+        } else {
+          supa.hasUnsyncedLocal = false;
+          saveSyncMeta();
+          supa.lastSyncedAt = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+          setSupaStatus('connected');
+        }
       } catch (e) {
         setSupaStatus('error', translateSupaError(e));
         if (!silent) toast(supa.lastError, 4000);
       } finally {
         supa.isApplyingRemote = false;
       }
-      if (document.getElementById('supa-modal-body')) renderSupabaseModal();
-    }
 
-    async function resolveSyncConflict(mode) {
-      supa.conflictPrompt = null;
-      if (mode === 'local') {
-        await pushAllToCloud(false);
-      } else if (mode === 'cloud') {
-        await pullAllFromCloud(false);
-      } else if (mode === 'merge') {
-        const localMap = new Map(state.projects.map(p => [p.id, p]));
-        await pullAllFromCloud(true);
-        const merged = new Map(state.projects.map(p => [p.id, p]));
-        localMap.forEach((lp, id) => {
-          const cp = merged.get(id);
-          if (!cp) merged.set(id, lp);
-          else {
-            const shotMap = new Map(cp.shots.map(s => [s.id, s]));
-            lp.shots.forEach(ls => {
-              const cs = shotMap.get(ls.id);
-              if (!cs || (ls.updated_at > cs.updated_at)) shotMap.set(ls.id, ls);
-            });
-            const moodMap = new Map(cp.mood_items.map(m => [m.id, m]));
-            lp.mood_items.forEach(lm => {
-              const cm = moodMap.get(lm.id);
-              if (!cm || (lm.updated_at > cm.updated_at)) moodMap.set(lm.id, lm);
-            });
-            const blkMap = new Map(cp.schedule_blocks.map(b => [b.id, b]));
-            lp.schedule_blocks.forEach(lb => {
-              const cb = blkMap.get(lb.id);
-              if (!cb || (lb.updated_at > cb.updated_at)) blkMap.set(lb.id, lb);
-            });
-            merged.set(id, normalizeProject({
-              ...(lp.updated_at > cp.updated_at ? lp : cp),
-              shots: [...shotMap.values()],
-              mood_items: [...moodMap.values()],
-              schedule_blocks: [...blkMap.values()]
-            }));
-          }
-        });
-        state.projects = [...merged.values()];
-        saveLocalStore();
-        await pushAllToCloud(false);
-        renderAll();
+      if (shouldPushAfter) {
+        await pushAllToCloud(true);
+      } else if (document.getElementById('supa-modal-body')) {
+        renderSupabaseModal();
       }
-      if (document.getElementById('supa-modal-body')) renderSupabaseModal();
     }
 
     function subscribeRealtime() {
@@ -1560,20 +1711,20 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       if (rtChannel) {
         try { supa.client.removeChannel(rtChannel); } catch {}
       }
-      const schedulePull = () => {
-        if (supa.isApplyingRemote || supa.isPushing || syncPushTimer || supa.hasUnsyncedLocal || Date.now() < supa.ignoreRealtimeUntil) return;
+      const scheduleSync = () => {
+        if (supa.isApplyingRemote || supa.isPushing || syncPushTimer || Date.now() < supa.ignoreRealtimeUntil) return;
         clearTimeout(rtTimer);
         rtTimer = setTimeout(() => {
-          if (supa.isApplyingRemote || supa.isPushing || syncPushTimer || supa.hasUnsyncedLocal || Date.now() < supa.ignoreRealtimeUntil) return;
-          pullAllFromCloud(true);
+          if (supa.isApplyingRemote || supa.isPushing || syncPushTimer || Date.now() < supa.ignoreRealtimeUntil) return;
+          autoSyncWithCloud(true);
         }, 450);
       };
       rtChannel = supa.client
         .channel('frameboard-sync')
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_projects' }, schedulePull)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_shots' }, schedulePull)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_mood_items' }, schedulePull)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_schedule_blocks' }, schedulePull)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_projects' }, scheduleSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_shots' }, scheduleSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_mood_items' }, scheduleSync)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_schedule_blocks' }, scheduleSync)
         .subscribe();
     }
 
@@ -1915,11 +2066,6 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
           s.image_url = '';
           s.updated_at = new Date().toISOString();
           commit();
-          if (supa.client && supa.connected) {
-            uploadImageToCloud(dataUrl, p.id, 'shots', s.id).then(url => {
-              if (url) { s.image_url = url; saveLocalStore(); }
-            });
-          }
           toast('Frame applied to Shot Card');
           closeModal();
           if (document.getElementById('drawer-shot-label')?.dataset.shotId === s.id) openInspector(s.id);
@@ -1935,11 +2081,6 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
           m.image_url = '';
           m.updated_at = new Date().toISOString();
           commit();
-          if (supa.client && supa.connected) {
-            uploadImageToCloud(dataUrl, p.id, 'mood', m.id).then(url => {
-              if (url) { m.image_url = url; saveLocalStore(); }
-            });
-          }
           toast('Frame applied to Moodboard item');
           closeModal();
           renderAll();
@@ -1967,11 +2108,6 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       p.mood_items.push(item);
       state.activeTab = 'moodboard';
       commit();
-      if (supa.client && supa.connected) {
-        uploadImageToCloud(dataUrl, p.id, 'mood', item.id).then(url => {
-          if (url) { item.image_url = url; saveLocalStore(); }
-        });
-      }
       toast('Added AI frame to Moodboard');
       closeModal();
       renderAll();
@@ -2009,11 +2145,6 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
         s.image_url = '';
         s.updated_at = new Date().toISOString();
         commit();
-        if (supa.client && supa.connected) {
-          uploadImageToCloud(dataUrl, p.id, 'shots', s.id).then(url => {
-            if (url) { s.image_url = url; saveLocalStore(); }
-          });
-        }
         if (document.getElementById('drawer-shot-label')?.dataset.shotId === s.id) openInspector(s.id);
         renderAll();
         toast('Photo uploaded');
@@ -2369,14 +2500,14 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
     }
 
     function confirmClearAllData() {
-      openConfirmModal('Clear All Local Data?', 'Deletes every project, shot, moodboard item, and schedule block from this browser. Connected Supabase data is only affected if you push.', 'Clear Everything', () => {
+      openConfirmModal('Clear All Data?', 'Deletes every project, shot, moodboard item, and schedule block from this workspace (and removes them from Supabase when connected).', 'Clear Everything', () => {
         snapshotHistory(true);
         state.projects.forEach(p => recordPendingDelete('projects', p.id));
         state.projects = [];
         state.activeProjectId = null;
-        saveLocalStore();
+        commit();
         renderAll();
-        toast('Local workspace cleared');
+        toast('Workspace cleared');
       });
     }
 
@@ -3565,8 +3696,16 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
     }
 
     document.addEventListener('visibilitychange', async () => {
-      if (document.visibilityState === 'visible' && state.wakeLockOn && 'wakeLock' in navigator && !state.wakeLockSentinel) {
-        try { state.wakeLockSentinel = await navigator.wakeLock.request('screen'); } catch {}
+      if (document.visibilityState === 'hidden' && syncPushTimer && supa.client && supa.connected) {
+        clearTimeout(syncPushTimer);
+        syncPushTimer = null;
+        pushAllToCloud(true);
+      }
+      if (document.visibilityState === 'visible') {
+        if (state.wakeLockOn && 'wakeLock' in navigator && !state.wakeLockSentinel) {
+          try { state.wakeLockSentinel = await navigator.wakeLock.request('screen'); } catch {}
+        }
+        if (supa.client && supa.connected) autoSyncWithCloud(true);
       }
     });
 
@@ -3725,7 +3864,7 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
     function renderSupabaseModal() {
       const host = document.getElementById('supa-modal-body');
       if (!host) return;
-      const statusText = supa.status === 'connected' ? 'Connected' : supa.status === 'syncing' ? 'Syncing...' : supa.status === 'error' ? 'Error' : 'Offline (Local Only)';
+      const statusText = supa.status === 'connected' ? 'Connected · Auto-sync active' : supa.status === 'syncing' ? 'Syncing...' : supa.status === 'error' ? 'Error' : 'Offline (Local Only)';
 
       host.innerHTML = `
         <div class="flex items-center justify-between px-5 py-3.5 border-b" style="border-color:var(--line);">
@@ -3746,17 +3885,6 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
 
         <div class="p-5 overflow-y-auto flex-1 space-y-4">
           ${supa.modalTab === 'connection' ? `
-            ${supa.conflictPrompt ? `
-              <div class="p-4 rounded-xl border space-y-3" style="border-color:var(--warn);background:rgba(217,119,6,0.08);">
-                <div class="text-[12.5px] font-semibold">Both local and cloud contain projects</div>
-                <div class="text-[12px]" style="color:var(--ink-soft);">Local: ${supa.conflictPrompt.localProjects} project(s) · Cloud: ${supa.conflictPrompt.cloudProjects} project(s), ${supa.conflictPrompt.cloudShots} shot(s).</div>
-                <div class="flex flex-wrap gap-2">
-                  <button class="fb-btn fb-btn-primary text-[11.5px]" onclick="resolveSyncConflict('merge')">Merge Both</button>
-                  <button class="fb-btn text-[11.5px]" onclick="resolveSyncConflict('local')">Keep Local & Push</button>
-                  <button class="fb-btn text-[11.5px]" onclick="resolveSyncConflict('cloud')">Use Cloud</button>
-                </div>
-              </div>` : ''}
-
             <div class="space-y-3">
               <div>
                 <label class="text-[11px] font-medium" style="color:var(--ink-muted);">Supabase Project URL</label>
@@ -3769,20 +3897,13 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
                   <button class="fb-btn px-3" onclick="supa.cfg.url=document.getElementById('supa-url-inp').value.trim();supa.cfg.key=document.getElementById('supa-key-inp').value.trim();supa.showKey=!supa.showKey;renderSupabaseModal()">${icon(supa.showKey?'eyeOff':'eye','w-4 h-4')}</button>
                 </div>
               </div>
-              <label class="inline-flex items-center gap-2 text-[12.5px] cursor-pointer">
-                <input type="checkbox" ${supa.cfg.autoSync ? 'checked' : ''} onchange="supa.cfg.autoSync=this.checked;saveSupaCfg()" />
-                <span>Auto-sync changes in realtime</span>
-              </label>
             </div>
 
             ${supa.lastError ? `<div class="text-[12px] p-3 rounded-xl" style="background:rgba(220,38,38,0.08);color:var(--err);">${esc(supa.lastError)}</div>` : ''}
 
             <div class="flex flex-wrap items-center gap-2 pt-1">
               <button class="fb-btn fb-btn-primary" onclick="saveAndConnectSupabase()">Save & Connect</button>
-              ${supa.connected ? `
-                <button class="fb-btn" onclick="pushAllToCloud(false)">${icon('upload','w-3.5 h-3.5')} Push to Cloud</button>
-                <button class="fb-btn" onclick="pullAllFromCloud(false)">${icon('download','w-3.5 h-3.5')} Pull from Cloud</button>
-                <button class="fb-btn ml-auto" style="color:var(--err);" onclick="disconnectSupabase()">Disconnect</button>` : ''}
+              ${supa.connected ? `<button class="fb-btn ml-auto" style="color:var(--err);" onclick="disconnectSupabase()">Disconnect</button>` : ''}
             </div>
 
             <div class="grid grid-cols-2 gap-3 pt-2 border-t" style="border-color:var(--line);">
@@ -3796,7 +3917,7 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
               </div>
             </div>
             <div class="text-[11px] leading-relaxed" style="color:var(--ink-muted);">
-              Direct key-only sync uses permissive RLS without login. Keep your Supabase URL and key private if sharing this workspace link. Run the script in the <strong>Database SQL</strong> tab once in your Supabase SQL Editor.
+              All changes update Supabase automatically in real time whenever you add, edit, upload, or delete data. Keep your Supabase URL and key private if sharing this workspace link. Run the script in the <strong>Database SQL</strong> tab once in your Supabase SQL Editor.
             </div>` : `
             <div class="flex items-center justify-between gap-2">
               <div class="text-[12px]" style="color:var(--ink-soft);">Run this idempotent script in Supabase SQL Editor. Safe for new databases or upgrading older schemas.</div>
@@ -3810,8 +3931,14 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       const url = (document.getElementById('supa-url-inp')?.value || '').trim().replace(/\/+$/, '');
       const key = (document.getElementById('supa-key-inp')?.value || '').trim();
       if (!url || !key) return toast('Enter both Project URL and Publishable/Anon Key');
+      const changedTarget = url !== supa.cfg.url || key !== supa.cfg.key;
       supa.cfg.url = url;
       supa.cfg.key = key;
+      if (changedTarget) {
+        supa.syncedIds = emptySyncedIds();
+        if (state.projects.length) supa.hasUnsyncedLocal = true;
+        saveSyncMeta();
+      }
       saveSupaCfg();
       await initSupabase(true);
     }
@@ -4261,16 +4388,34 @@ create policy "frameboard_media_delete" on storage.objects for delete to anon, a
       } else if (e.key.toLowerCase() === 'n' && getProj()) {
         e.preventDefault();
         quickAddShot();
-      } else if (state.activeTab === 'onset' && state.onsetView === 'single') {
-        const p = getProj();
-        const shots = p ? getOnSetShots(p) : [];
-        if (e.key === 'ArrowLeft' && state.onsetIndex > 0) { state.onsetIndex--; renderOnSet(); }
-        if (e.key === 'ArrowRight' && state.onsetIndex < shots.length - 1) { state.onsetIndex++; renderOnSet(); }
-        if (e.key === ' ' && shots[state.onsetIndex]) {
+      } else if (state.activeTab === 'onset' && state.onsetView === 'single' && getProj()) {
+        const shots = getOnSetShots(getProj());
+        if (!shots.length) return;
+        if (e.key === 'ArrowLeft' && state.onsetIndex > 0) {
+          state.onsetIndex--;
+          renderOnSet();
+        } else if (e.key === 'ArrowRight' && state.onsetIndex < shots.length - 1) {
+          state.onsetIndex++;
+          renderOnSet();
+        } else if (e.key === ' ') {
           e.preventDefault();
           const cur = shots[state.onsetIndex];
-          updateShot(cur.id, 'completed', !cur.completed, true);
+          if (cur) updateShot(cur.id, 'completed', !cur.completed, true);
         }
+      }
+    });
+
+    window.addEventListener('online', () => {
+      if (!supa.cfg.url || !supa.cfg.key) return;
+      if (supa.client && supa.connected) autoSyncWithCloud(true);
+      else initSupabase(false);
+    });
+
+    window.addEventListener('pagehide', () => {
+      if (syncPushTimer && supa.client && supa.connected) {
+        clearTimeout(syncPushTimer);
+        syncPushTimer = null;
+        pushAllToCloud(true);
       }
     });
 
