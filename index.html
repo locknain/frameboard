@@ -523,15 +523,15 @@
     /* =====================================================================
        SECTION 1: SUPABASE IDEMPOTENT SQL SCHEMA (KEY-ONLY, NO SIGN-IN)
        ===================================================================== */
-    const SUPABASE_SQL = `-- FrameBoard Idempotent Schema (Key-Only Direct Sync, No Auth Required)
--- Safe to run on a new project OR to upgrade from an older auth-based schema.
+    const SUPABASE_SQL = `-- FrameBoard — Clean Supabase Schema (Key-Only Auto-Sync, No Sign-In Required)
+-- Paste into Supabase SQL Editor and click Run.
+-- Safe to run on a brand-new project OR re-run on an existing FrameBoard database.
 
 create extension if not exists pgcrypto;
 
 -- 1. Projects
 create table if not exists public.fb_projects (
   id uuid primary key,
-  user_id uuid null,
   name text not null default '',
   aspect_ratio text not null default '16:9',
   day_start_time text not null default '',
@@ -545,7 +545,6 @@ create table if not exists public.fb_projects (
 create table if not exists public.fb_shots (
   id uuid primary key,
   project_id uuid not null references public.fb_projects(id) on delete cascade,
-  user_id uuid null,
   scene_num integer not null default 1,
   scene_heading text not null default '',
   story_order integer not null default 0,
@@ -578,7 +577,6 @@ create table if not exists public.fb_shots (
 create table if not exists public.fb_mood_items (
   id uuid primary key,
   project_id uuid not null references public.fb_projects(id) on delete cascade,
-  user_id uuid null,
   title text not null default '',
   notes text not null default '',
   tag text not null default '',
@@ -596,7 +594,6 @@ create table if not exists public.fb_mood_items (
 create table if not exists public.fb_schedule_blocks (
   id uuid primary key,
   project_id uuid not null references public.fb_projects(id) on delete cascade,
-  user_id uuid null,
   shoot_day integer not null default 1,
   plan_order integer not null default 0,
   kind text not null default 'break',
@@ -607,15 +604,41 @@ create table if not exists public.fb_schedule_blocks (
   updated_at timestamptz not null default now()
 );
 
--- Safe additive migrations for older databases
+-- Indexes for fast project lookups
+create index if not exists idx_fb_shots_project_id on public.fb_shots(project_id);
+create index if not exists idx_fb_mood_items_project_id on public.fb_mood_items(project_id);
+create index if not exists idx_fb_schedule_blocks_project_id on public.fb_schedule_blocks(project_id);
+
+-- Safe additive upgrades for older databases (no-op on fresh projects)
 alter table public.fb_projects add column if not exists day_starts jsonb not null default '{}'::jsonb;
 alter table public.fb_shots add column if not exists composition text not null default '';
-alter table public.fb_projects alter column user_id drop not null;
-alter table public.fb_shots alter column user_id drop not null;
-alter table public.fb_mood_items alter column user_id drop not null;
-alter table public.fb_schedule_blocks alter column user_id drop not null;
 
--- Enable RLS with permissive direct-key policies (no sign-in required)
+do $$
+begin
+  alter table public.fb_projects alter column user_id drop not null;
+exception when undefined_column then null;
+end $$;
+do $$
+begin
+  alter table public.fb_shots alter column user_id drop not null;
+exception when undefined_column then null;
+end $$;
+do $$
+begin
+  alter table public.fb_mood_items alter column user_id drop not null;
+exception when undefined_column then null;
+end $$;
+do $$
+begin
+  alter table public.fb_schedule_blocks alter column user_id drop not null;
+exception when undefined_column then null;
+end $$;
+
+-- Schema & table grants for key-only access
+grant usage on schema public to anon, authenticated;
+grant all on table public.fb_projects, public.fb_shots, public.fb_mood_items, public.fb_schedule_blocks to anon, authenticated;
+
+-- Enable RLS with direct key-only policies (no sign-in required)
 alter table public.fb_projects enable row level security;
 alter table public.fb_shots enable row level security;
 alter table public.fb_mood_items enable row level security;
@@ -636,7 +659,7 @@ create policy "fb_shots_open" on public.fb_shots for all to anon, authenticated 
 create policy "fb_mood_items_open" on public.fb_mood_items for all to anon, authenticated using (true) with check (true);
 create policy "fb_schedule_blocks_open" on public.fb_schedule_blocks for all to anon, authenticated using (true) with check (true);
 
--- Realtime publication (safe if already added)
+-- Realtime publication (safe to re-run)
 do $$
 begin
   alter publication supabase_realtime add table public.fb_projects;
@@ -658,7 +681,7 @@ begin
 exception when duplicate_object then null;
 end $$;
 
--- Storage bucket for uploaded & AI-generated frames
+-- Public Storage bucket for uploaded & AI-generated frames
 insert into storage.buckets (id, name, public)
 values ('frameboard-media', 'frameboard-media', true)
 on conflict (id) do update set public = true;
@@ -670,8 +693,11 @@ drop policy if exists "frameboard_media_delete" on storage.objects;
 
 create policy "frameboard_media_select" on storage.objects for select to anon, authenticated using (bucket_id = 'frameboard-media');
 create policy "frameboard_media_insert" on storage.objects for insert to anon, authenticated with check (bucket_id = 'frameboard-media');
-create policy "frameboard_media_update" on storage.objects for update to anon, authenticated using (bucket_id = 'frameboard-media');
-create policy "frameboard_media_delete" on storage.objects for delete to anon, authenticated using (bucket_id = 'frameboard-media');`;
+create policy "frameboard_media_update" on storage.objects for update to anon, authenticated using (bucket_id = 'frameboard-media') with check (bucket_id = 'frameboard-media');
+create policy "frameboard_media_delete" on storage.objects for delete to anon, authenticated using (bucket_id = 'frameboard-media');
+
+-- Refresh PostgREST schema cache immediately
+notify pgrst, 'reload schema';`;
 
     /* =====================================================================
        SECTION 2: CONSTANTS, PUTER MODELS, HELPERS & ICONS
