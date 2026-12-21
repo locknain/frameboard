@@ -37,6 +37,7 @@
       --radius-lg: 14px;
       --header-h: 56px;
       --header-h-m: 52px;
+      --control-h: 38px;
       --font: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
       --script: 'Courier Prime', 'Courier New', monospace;
@@ -70,7 +71,7 @@
     ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 99px; }
     ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.22); }
 
-    /* Header */
+    /* Header — Minimal 3-Zone Top Bar */
     .app-header {
       position: sticky;
       top: 0;
@@ -80,8 +81,8 @@
       grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
       align-items: center;
       gap: 12px;
-      padding: 0 16px;
-      background: rgba(11, 11, 13, 0.82);
+      padding: 0 18px;
+      background: rgba(11, 11, 13, 0.84);
       backdrop-filter: blur(18px) saturate(140%);
       -webkit-backdrop-filter: blur(18px) saturate(140%);
       border-bottom: 1px solid var(--border);
@@ -113,6 +114,12 @@
       justify-content: center;
       flex-shrink: 0;
     }
+    .proj-wrap {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
+    }
     .proj-select {
       max-width: 210px;
       min-width: 0;
@@ -126,8 +133,24 @@
       color: var(--text);
       outline: none;
       text-overflow: ellipsis;
+      transition: border-color 0.14s;
     }
     .proj-select:focus { border-color: var(--accent); }
+
+    .sync-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      flex-shrink: 0;
+      display: inline-block;
+      transition: background 0.18s, box-shadow 0.18s;
+    }
+    .sync-dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(34,197,94,0.65); }
+    .sync-dot.syncing { background: var(--blue); animation: pulse 1s infinite; }
+    .sync-dot.err { background: var(--err); box-shadow: 0 0 8px rgba(239,68,68,0.55); }
+    .sync-dot.warn { background: var(--warn); }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
 
     .nav-pill {
       display: inline-flex;
@@ -208,8 +231,8 @@
       align-items: center;
       justify-content: center;
       gap: 6px;
-      height: 32px;
-      padding: 0 11px;
+      height: 34px;
+      padding: 0 12px;
       border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--bg-input);
@@ -245,46 +268,17 @@
       border-color: rgba(34, 197, 94, 0.32);
       color: #86efac;
     }
-    .btn-icon { width: 32px; padding: 0; }
-    .btn-sm { height: 28px; padding: 0 9px; font-size: 12px; }
+    .btn-icon { width: 34px; padding: 0; }
+    .btn-sm { height: 30px; padding: 0 10px; font-size: 12px; }
     .btn-lg { height: 42px; padding: 0 18px; font-size: 14px; border-radius: 10px; }
 
-    /* Sync Pill */
-    .sync-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      height: 30px;
-      padding: 0 10px;
-      border-radius: 999px;
-      border: 1px solid var(--border);
-      background: var(--bg-elev);
-      color: var(--text-muted);
-      font-size: 12px;
-      font-weight: 500;
-      white-space: nowrap;
-    }
-    .sync-btn:hover { border-color: var(--border-strong); color: var(--text); }
-    .sync-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--text-dim);
-      flex-shrink: 0;
-    }
-    .sync-dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(34,197,94,0.6); }
-    .sync-dot.syncing { background: var(--blue); animation: pulse 1s infinite; }
-    .sync-dot.err { background: var(--err); }
-    .sync-dot.warn { background: var(--warn); }
-    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
-
-    /* Dropdown Menu */
+    /* Hamburger Dropdown Menu */
     .menu-wrap { position: relative; }
     .menu-pop {
       position: absolute;
-      top: calc(100% + 6px);
+      top: calc(100% + 8px);
       right: 0;
-      min-width: 220px;
+      min-width: 242px;
       padding: 6px;
       border-radius: 12px;
       background: var(--bg-card);
@@ -297,7 +291,7 @@
       display: flex;
       align-items: center;
       gap: 9px;
-      padding: 8px 10px;
+      padding: 9px 10px;
       border: none;
       border-radius: 8px;
       background: transparent;
@@ -344,8 +338,8 @@
       border: 1px solid var(--border);
     }
     .seg button {
-      height: 26px;
-      padding: 0 10px;
+      height: 28px;
+      padding: 0 11px;
       border: none;
       border-radius: 6px;
       background: transparent;
@@ -358,31 +352,63 @@
       color: var(--text);
     }
 
-    /* Inputs */
-    .field { display: flex; flex-direction: column; gap: 5px; }
+    /* Unified Form Controls & Consistent Placeholder Sizing */
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      min-width: 0;
+    }
     .field label {
       font-size: 11px;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
       color: var(--text-muted);
+      line-height: 1.2;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
-    .input, .select, .textarea {
+    .input, .select, .textarea, .combo-trigger {
       width: 100%;
+      min-width: 0;
       background: var(--bg-input);
       border: 1px solid var(--border);
       border-radius: 8px;
       color: var(--text);
-      padding: 7px 10px;
       font-size: 13px;
+      line-height: 1.4;
       outline: none;
-      transition: border-color 0.14s;
+      transition: border-color 0.14s, background 0.14s;
     }
-    .input:focus, .select:focus, .textarea:focus { border-color: var(--accent); }
-    .textarea { resize: vertical; min-height: 74px; line-height: 1.45; }
+    .input, .select, .combo-trigger {
+      height: var(--control-h);
+      padding: 0 11px;
+    }
+    .input-static {
+      display: flex;
+      align-items: center;
+      color: var(--text-muted);
+    }
+    .input::placeholder, .textarea::placeholder, .combo-search::placeholder {
+      color: var(--text-dim);
+      font-size: 13px;
+      font-weight: 400;
+      opacity: 1;
+    }
+    .input:focus, .select:focus, .textarea:focus, .combo-trigger:focus-visible, .combo-trigger.open {
+      border-color: var(--accent);
+    }
+    .textarea {
+      resize: vertical;
+      min-height: 80px;
+      padding: 9px 11px;
+      line-height: 1.45;
+    }
     .select-inline {
-      height: 32px;
-      padding: 0 9px;
+      height: 34px;
+      padding: 0 10px;
       background: var(--bg-input);
       border: 1px solid var(--border);
       border-radius: 8px;
@@ -477,10 +503,11 @@
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
       gap: 14px;
+      align-items: stretch;
     }
     .shot-grid.film-strip {
       grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 8px;
+      gap: 10px;
     }
     .shot-card {
       background: var(--bg-card);
@@ -489,8 +516,9 @@
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      height: 100%;
       cursor: pointer;
-      transition: border-color 0.14s, transform 0.14s;
+      transition: border-color 0.14s;
     }
     .shot-card:hover { border-color: var(--border-strong); }
     .shot-card.dragging { opacity: 0.45; }
@@ -504,6 +532,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
+      flex-shrink: 0;
     }
     .shot-frame img {
       width: 100%;
@@ -565,11 +594,12 @@
     }
     .frame-mini-btn:hover { background: var(--accent); color: #0b0b0d; border-color: var(--accent); }
     .shot-body {
-      padding: 11px 12px 12px;
+      padding: 12px;
       display: flex;
       flex-direction: column;
       gap: 7px;
       flex: 1;
+      min-height: 76px;
     }
     .shot-title {
       font-size: 13.5px;
@@ -580,12 +610,17 @@
     .shot-action {
       font-size: 12.5px;
       color: var(--text-muted);
-      line-height: 1.42;
+      line-height: 1.45;
+      min-height: 36px;
       display: -webkit-box;
       -webkit-line-clamp: 3;
       -webkit-box-orient: vertical;
       overflow: hidden;
       white-space: pre-wrap;
+    }
+    .shot-action-empty {
+      color: var(--text-dim);
+      font-style: italic;
     }
     .shot-tags {
       display: flex;
@@ -889,8 +924,33 @@
     }
     .onset-list-thumb img { width: 100%; height: 100%; object-fit: cover; }
 
-    /* Multi-select Combinable Chips */
-    .multi-wrap { display: flex; flex-direction: column; gap: 6px; }
+    /* Persistent Combinable Multi-Select Dropdown */
+    .multi-wrap { display: flex; flex-direction: column; gap: 7px; }
+    .combo-trigger {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .combo-trigger:hover { background: var(--bg-hover); border-color: var(--border-strong); }
+    .combo-trigger-text {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    .combo-placeholder { color: var(--text-dim); font-size: 13px; }
+    .combo-value { color: var(--text); font-size: 13px; }
+    .combo-chevron {
+      display: inline-flex;
+      color: var(--text-dim);
+      flex-shrink: 0;
+      transition: transform 0.16s;
+    }
+    .combo-trigger.open .combo-chevron { transform: rotate(180deg); color: var(--accent); }
     .chip-list { display: flex; flex-wrap: wrap; gap: 5px; }
     .chip {
       display: inline-flex;
@@ -916,7 +976,92 @@
     }
     .chip button:hover { opacity: 1; }
 
-    /* Drawer */
+    .combo-panel {
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      background: var(--bg-card);
+      overflow: hidden;
+      box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+    }
+    .combo-panel-hdr {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255,255,255,0.02);
+    }
+    .combo-search {
+      flex: 1;
+      min-width: 0;
+      height: 32px;
+      padding: 0 9px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-input);
+      color: var(--text);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .combo-search:focus { border-color: var(--accent); }
+    .combo-list {
+      max-height: 230px;
+      overflow-y: auto;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .combo-group-lbl {
+      padding: 6px 8px 3px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-dim);
+    }
+    .combo-opt {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 8px;
+      border: none;
+      border-radius: 7px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 12.5px;
+      text-align: left;
+      line-height: 1.3;
+      transition: background 0.12s, color 0.12s;
+    }
+    .combo-opt:hover { background: var(--bg-hover); color: var(--text); }
+    .combo-opt.selected { background: var(--accent-soft); color: #fde68a; }
+    .combo-check {
+      width: 16px;
+      height: 16px;
+      border-radius: 4px;
+      border: 1px solid var(--border-strong);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      background: var(--bg-input);
+      color: #0b0b0d;
+    }
+    .combo-opt.selected .combo-check {
+      background: var(--accent);
+      border-color: var(--accent);
+    }
+    .combo-opt-lbl { min-width: 0; }
+    .combo-empty {
+      padding: 18px 10px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--text-dim);
+    }
+
+    /* Shot Card Inspector Drawer — Clean Sectioned Layout */
     .drawer-backdrop {
       position: fixed;
       inset: 0;
@@ -929,7 +1074,7 @@
       top: 0;
       right: 0;
       bottom: 0;
-      width: min(460px, 100vw);
+      width: min(468px, 100vw);
       background: var(--bg-elev);
       border-left: 1px solid var(--border-strong);
       z-index: 95;
@@ -942,28 +1087,66 @@
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      padding: 13px 16px;
+      padding: 14px 18px;
       border-bottom: 1px solid var(--border);
     }
     .drawer-body {
       flex: 1;
       overflow-y: auto;
-      padding: 16px;
+      padding: 18px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 18px;
     }
+    .ins-section {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+    .ins-sec-title {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-dim);
+      margin: 0;
+    }
+    .ins-frame-box {
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #0c0c0e;
+    }
+    .ins-frame-preview {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .ins-frame-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .ins-frame-bar {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px;
+      background: var(--bg-card);
+      border-top: 1px solid var(--border);
+    }
+    .ins-frame-bar .btn-grow { flex: 1; min-width: 0; }
     .drawer-ftr {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
-      padding: 12px 16px;
+      padding: 12px 18px;
       border-top: 1px solid var(--border);
       background: var(--bg-card);
     }
-    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .grid-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 
     /* Modal */
     .modal-backdrop {
@@ -997,7 +1180,7 @@
       padding: 14px 18px;
       border-bottom: 1px solid var(--border);
     }
-    .modal-hdr h3 { margin: 0; font-size: 15.5px; font-weight: 700; }
+    .modal-hdr h3 { margin: 0; font-size: 15.5px; font-weight: 700; display: flex; align-items: center; gap: 7px; }
     .modal-body {
       padding: 18px;
       overflow-y: auto;
@@ -1092,8 +1275,7 @@
       .script-split { grid-template-columns: 1fr; }
       .plan-grid { grid-template-columns: 1fr; }
       .brand-name { display: none; }
-      .proj-select { max-width: 150px; }
-      .hide-sm { display: none !important; }
+      .proj-select { max-width: 165px; }
       .onset-spec-grid { grid-template-columns: 1fr 1fr; }
       .onset-spec-grid .spec-composition { grid-column: 1 / -1; }
       .toast-host { top: auto; bottom: 82px; right: 12px; left: 12px; align-items: center; }
@@ -1116,21 +1298,17 @@
         <span class="brand-mark" id="brandLogo"></span>
         <span class="brand-name">FrameBoard</span>
       </div>
-      <select id="projectSelect" class="proj-select" aria-label="Active project"></select>
-      <button class="btn btn-icon btn-sm" id="btnNewProject" title="New Project"></button>
+      <div class="proj-wrap">
+        <select id="projectSelect" class="proj-select" aria-label="Active project"></select>
+        <span class="sync-dot" id="syncDot" title="Local only" aria-label="Sync status"></span>
+      </div>
     </div>
 
     <nav class="nav-pill" id="desktopNav" aria-label="Workspace modules"></nav>
 
     <div class="hdr-right">
-      <button class="sync-btn" id="btnSyncModal" title="Supabase Auto-Sync">
-        <span class="sync-dot" id="syncDot"></span>
-        <span class="hide-sm" id="syncLabel">Sync</span>
-      </button>
-      <button class="btn btn-icon hide-sm" id="btnUndo" title="Undo"></button>
-      <button class="btn btn-icon hide-sm" id="btnRedo" title="Redo"></button>
       <div class="menu-wrap">
-        <button class="btn btn-icon" id="btnOverflow" title="More actions"></button>
+        <button class="btn btn-icon btn-ghost" id="btnOverflow" title="Menu" aria-label="Menu" aria-haspopup="true"></button>
         <div class="menu-pop hidden" id="overflowMenu"></div>
       </div>
     </div>
@@ -1694,13 +1872,13 @@ notify pgrst, 'reload schema';`;
 
     const ICONS = {
       brand: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M3 9h18M8 4v5M16 4v5"/>',
+      menu: '<line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/>',
       palette: '<circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><path d="M12 2a10 10 0 1 0 0 20c1.4 0 2.5-1.1 2.5-2.5 0-.6-.2-1.2-.6-1.6-.4-.4-.6-.9-.6-1.4 0-1.1.9-2 2-2h2.2A4.5 4.5 0 0 0 22 10c0-4.4-4.5-8-10-8z"/>',
       fileText: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h6"/>',
       layoutGrid: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
       calendar: '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
       clapper: '<path d="M20.2 6 3 11l-.9-2.4c-.3-1.1.3-2.2 1.3-2.5l13.5-4c1.1-.3 2.2.3 2.5 1.3Z"/><path d="m6.2 5.3 3.1 3.9M12.4 3.4l3.1 4"/><path d="M3 11h18v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
       plus: '<path d="M12 5v14M5 12h14"/>',
-      more: '<circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="19" cy="12" r="1.4" fill="currentColor" stroke="none"/><circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none"/>',
       undo: '<path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/>',
       redo: '<path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/>',
       upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
@@ -1740,7 +1918,7 @@ notify pgrst, 'reload schema';`;
     }
 
     function timeToMin(hhmm) {
-      if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) return 480; // 08:00 default calc
+      if (!hhmm || !/^\d{1,2}:\d{2}$/.test(hhmm)) return 480;
       const [h, m] = hhmm.split(':').map(Number);
       return (h % 24) * 60 + (m % 60);
     }
@@ -1753,7 +1931,7 @@ notify pgrst, 'reload schema';`;
     }
 
     /* =====================================================================
-       SECTION 3 — APPLICATION STATE, INDEXEDDB & UNDO/REDO
+       SECTION 3 — APPLICATION STATE, INDEXEDDB & UNDO/REDO (KEYBOARD)
        ===================================================================== */
     function emptyState() {
       return {
@@ -1768,22 +1946,24 @@ notify pgrst, 'reload schema';`;
     let state = emptyState();
     let activeTab = 'storyboard';
     let ui = {
-      sbView: 'grid', // 'grid' | 'film'
+      sbView: 'grid',
       sbSceneFilter: 'all',
       sbSearch: '',
-      moodView: 'grid', // 'grid' | 'canvas'
+      moodView: 'grid',
       planDay: 1,
       onSetScene: 'all',
-      onSetView: 'single', // 'single' | 'list'
+      onSetView: 'single',
       onSetIndex: 0,
       inspectorShotId: null,
+      openCombos: new Set(),
+      comboSearch: {},
       wakeLock: null,
       wakeActive: false,
       undoStack: [],
       redoStack: [],
       undoTimer: null,
       dragShotId: null,
-      frameUndo: {} // shotId/moodId -> previous {image_url, image_data}
+      frameUndo: {}
     };
 
     let puterUI = {
@@ -1793,7 +1973,7 @@ notify pgrst, 'reload schema';`;
       style: 'cinematic',
       useRef: false,
       busy: false,
-      target: null, // { type: 'shot'|'mood'|'new-mood', id: string|null }
+      target: null,
       prompt: '',
       error: '',
       signedIn: false,
@@ -1895,19 +2075,11 @@ notify pgrst, 'reload schema';`;
         if (ui.undoStack.length > 40) ui.undoStack.shift();
         ui.redoStack = [];
       }
-      updateUndoButtons();
     }
 
     function scheduleUndoSnapshot() {
       if (ui.undoTimer) clearTimeout(ui.undoTimer);
       ui.undoTimer = setTimeout(() => { pushUndoImmediate(); ui.undoTimer = null; }, 500);
-    }
-
-    function updateUndoButtons() {
-      const u = document.getElementById('btnUndo');
-      const r = document.getElementById('btnRedo');
-      if (u) u.disabled = ui.undoStack.length <= 1;
-      if (r) r.disabled = ui.redoStack.length === 0;
     }
 
     function doUndo() {
@@ -2136,30 +2308,45 @@ notify pgrst, 'reload schema';`;
 
     function updateSyncIndicator() {
       const dot = document.getElementById('syncDot');
-      const lbl = document.getElementById('syncLabel');
-      if (!dot || !lbl) return;
-      dot.className = 'sync-dot';
-      if (!supa.url || !supa.key) {
-        lbl.textContent = 'Local';
-      } else if (supa.lastError) {
-        dot.classList.add('err');
-        lbl.textContent = 'Sync Error';
-      } else if (supa.syncing) {
-        dot.classList.add('syncing');
-        lbl.textContent = 'Syncing...';
-      } else if (supa.connected) {
-        dot.classList.add('ok');
-        lbl.textContent = supa.hasUnsyncedLocal ? 'Saving...' : 'Synced';
-      } else {
-        dot.classList.add('warn');
-        lbl.textContent = 'Offline';
+      const mDot = document.getElementById('menuSyncDot');
+      const mLbl = document.getElementById('menuSyncLabel');
+      let cls = '';
+      let label = 'Local';
+      let title = 'Local storage only';
+
+      if (supa.url && supa.key) {
+        if (supa.lastError) {
+          cls = 'err';
+          label = 'Error';
+          title = `Sync error: ${supa.lastError}`;
+        } else if (supa.syncing) {
+          cls = 'syncing';
+          label = 'Syncing...';
+          title = 'Syncing with Supabase...';
+        } else if (supa.connected) {
+          cls = 'ok';
+          label = supa.hasUnsyncedLocal ? 'Saving...' : 'Synced';
+          title = supa.hasUnsyncedLocal ? 'Saving changes to Supabase...' : 'Synced with Supabase';
+        } else {
+          cls = 'warn';
+          label = 'Offline';
+          title = 'Supabase offline';
+        }
       }
+
+      if (dot) {
+        dot.className = `sync-dot ${cls}`.trim();
+        dot.title = title;
+        dot.setAttribute('aria-label', title);
+      }
+      if (mDot) mDot.className = `sync-dot ${cls}`.trim();
+      if (mLbl) mLbl.textContent = label;
     }
 
     function translateSupaError(err) {
       const msg = (err && (err.message || err.error_description || err.details || err.hint)) ? String(err.message || err.error_description || err.details || err.hint) : String(err || 'Unknown error');
       const lower = msg.toLowerCase();
-      if (lower.includes('does not exist') || lower.includes('relation') && lower.includes('fb_')) {
+      if (lower.includes('does not exist') || (lower.includes('relation') && lower.includes('fb_'))) {
         return `Missing table: ${msg} — Run Database SQL in Supabase SQL Editor.`;
       }
       if (lower.includes('column') && (lower.includes('not found') || lower.includes('does not exist') || lower.includes('schema cache'))) {
@@ -2248,7 +2435,7 @@ notify pgrst, 'reload schema';`;
       if (supa.pushTimer) clearTimeout(supa.pushTimer);
       supa.pushTimer = setTimeout(() => {
         supa.pushTimer = null;
-        autoSyncWithCloud({ pushFirst: true });
+        autoSyncWithCloud();
       }, 350);
       updateSyncIndicator();
     }
@@ -2258,7 +2445,7 @@ notify pgrst, 'reload schema';`;
       if (supa.pullTimer) clearTimeout(supa.pullTimer);
       supa.pullTimer = setTimeout(() => {
         supa.pullTimer = null;
-        autoSyncWithCloud({ pushFirst: false });
+        autoSyncWithCloud();
       }, 400);
     }
 
@@ -2288,9 +2475,7 @@ notify pgrst, 'reload schema';`;
         if (error) return item.image_url || '';
         const { data } = supa.client.storage.from(STORAGE_BUCKET).getPublicUrl(path);
         const url = data?.publicUrl || '';
-        if (url) {
-          item.image_url = url;
-        }
+        if (url) item.image_url = url;
         return url;
       } catch (_) {
         return item.image_url || '';
@@ -2397,7 +2582,6 @@ notify pgrst, 'reload schema';`;
           const lt = Date.parse(l.updated_at || 0) || 0;
           const rt = Date.parse(r.updated_at || 0) || 0;
           if (rt > lt && !(hasUnsyncedLocal && lt === rt)) {
-            // Preserve local image_data cache if remote only holds same image_url
             const kept = Object.assign({}, r);
             if (!kept.image_data && l.image_data && kept.image_url && kept.image_url === l.image_url) {
               kept.image_data = l.image_data;
@@ -2412,7 +2596,7 @@ notify pgrst, 'reload schema';`;
           }
         } else if (l && !r) {
           if (syncedSet.has(id) && !hasUnsyncedLocal) {
-            localChanged = true; // Deleted on another device
+            localChanged = true;
           } else {
             merged.push(l);
             toPush.push(l);
@@ -2435,7 +2619,6 @@ notify pgrst, 'reload schema';`;
 
       const wasDirtyBeforeStart = supa.hasUnsyncedLocal;
       try {
-        // 1. Flush any pending deletes first
         const delMap = [
           { key: 'shots', table: 'fb_shots' },
           { key: 'moodItems', table: 'fb_mood_items' },
@@ -2452,7 +2635,6 @@ notify pgrst, 'reload schema';`;
           }
         }
 
-        // 2. Fetch cloud snapshot across all 4 tables
         const [pRes, sRes, mRes, bRes] = await Promise.all([
           supa.client.from('fb_projects').select('*'),
           supa.client.from('fb_shots').select('*'),
@@ -2464,7 +2646,6 @@ notify pgrst, 'reload schema';`;
         if (mRes.error) throw mRes.error;
         if (bRes.error) throw bRes.error;
 
-        // 3. Reconcile timestamp-by-timestamp
         const rp = reconcileList(state.projects, pRes.data || [], supa.meta.syncedProjectIds, supa.meta.pendingDeletes.projects, supa.hasUnsyncedLocal);
         const rs = reconcileList(state.shots, sRes.data || [], supa.meta.syncedShotIds, supa.meta.pendingDeletes.shots, supa.hasUnsyncedLocal);
         const rm = reconcileList(state.moodItems, mRes.data || [], supa.meta.syncedMoodIds, supa.meta.pendingDeletes.moodItems, supa.hasUnsyncedLocal);
@@ -2472,7 +2653,6 @@ notify pgrst, 'reload schema';`;
 
         const anyLocalChanged = rp.localChanged || rs.localChanged || rm.localChanged || rb.localChanged;
 
-        // 4. Push newer/new local records (projects first for FK)
         if (rp.toPush.length) {
           const { error } = await supa.client.from('fb_projects').upsert(rp.toPush.map(toProjectRow), { onConflict: 'id' });
           if (error) throw error;
@@ -2507,7 +2687,6 @@ notify pgrst, 'reload schema';`;
           if (error) throw error;
         }
 
-        // 5. Commit reconciled state only if nothing changed mid-flight (or preserve mid-flight local edits cleanly)
         if (anyLocalChanged && !(supa.hasUnsyncedLocal && !wasDirtyBeforeStart)) {
           state.projects = rp.merged;
           state.shots = rs.merged.filter(s => validProjIds.has(s.project_id));
@@ -2522,7 +2701,6 @@ notify pgrst, 'reload schema';`;
           idbSet('state', state);
         }
 
-        // 6. Update synced IDs meta
         supa.meta.syncedProjectIds = state.projects.map(x => x.id);
         supa.meta.syncedShotIds = state.shots.map(x => x.id);
         supa.meta.syncedMoodIds = state.moodItems.map(x => x.id);
@@ -2530,9 +2708,7 @@ notify pgrst, 'reload schema';`;
         supa.meta.lastSyncAt = nowIso();
         saveSyncMeta();
 
-        if (!supa.pushTimer) {
-          supa.hasUnsyncedLocal = false;
-        }
+        if (!supa.pushTimer) supa.hasUnsyncedLocal = false;
         supa.lastError = '';
       } catch (err) {
         supa.lastError = translateSupaError(err);
@@ -2703,7 +2879,6 @@ notify pgrst, 'reload schema';`;
     }
 
     async function imgElementToDataUrl(res) {
-      // Handle string URL, data URL, Blob, HTMLImageElement, or object wrapper
       let src = res;
       if (res && typeof res === 'object' && !(res instanceof Blob) && !(res instanceof HTMLImageElement)) {
         src = res.src || res.url || res.image || res.data || res.result || '';
@@ -2726,12 +2901,8 @@ notify pgrst, 'reload schema';`;
           src = src.src;
         }
       }
-      if (src instanceof Blob) {
-        return await compressImageToDataUrl(src, 1280, 0.84);
-      }
-      if (typeof src === 'string' && src.startsWith('data:image/')) {
-        return await compressImageToDataUrl(src, 1280, 0.84);
-      }
+      if (src instanceof Blob) return await compressImageToDataUrl(src, 1280, 0.84);
+      if (typeof src === 'string' && src.startsWith('data:image/')) return await compressImageToDataUrl(src, 1280, 0.84);
       if (typeof src === 'string' && /^https?:|^blob:/.test(src)) {
         try {
           return await compressImageToDataUrl(src, 1280, 0.84);
@@ -2791,9 +2962,7 @@ notify pgrst, 'reload schema';`;
           test_mode: false,
           aspect_ratio: aspectToPuterRatio(p.aspect_ratio)
         };
-        if (modelMeta && modelMeta.isOpenAI && puterUI.quality) {
-          opts.quality = puterUI.quality;
-        }
+        if (modelMeta && modelMeta.isOpenAI && puterUI.quality) opts.quality = puterUI.quality;
         if (puterUI.useRef && puterUI.target) {
           let refItem = null;
           if (puterUI.target.type === 'shot') refItem = state.shots.find(x => x.id === puterUI.target.id);
@@ -2879,7 +3048,7 @@ notify pgrst, 'reload schema';`;
                   </div>` : `<div></div>`}
                 <div class="field">
                   <label>Aspect Ratio</label>
-                  <div class="input mono" style="opacity:0.75;">${esc(p?.aspect_ratio || '16:9')} &rarr; ${esc(aspectToPuterRatio(p?.aspect_ratio || '16:9'))}</div>
+                  <div class="input input-static mono">${esc(p?.aspect_ratio || '16:9')} &rarr; ${esc(aspectToPuterRatio(p?.aspect_ratio || '16:9'))}</div>
                 </div>
               </div>
 
@@ -3033,20 +3202,20 @@ notify pgrst, 'reload schema';`;
     }
 
     /* =====================================================================
-       SECTION 8 — HEADER, NAV, MODALS & OVERFLOW MENU
+       SECTION 8 — HEADER, NAV, MODALS & HAMBURGER MENU
        ===================================================================== */
     function renderHeaderAndNav() {
       document.getElementById('brandLogo').innerHTML = icon('brand', 15);
-      document.getElementById('btnNewProject').innerHTML = icon('plus', 15);
-      document.getElementById('btnUndo').innerHTML = icon('undo', 15);
-      document.getElementById('btnRedo').innerHTML = icon('redo', 15);
-      document.getElementById('btnOverflow').innerHTML = icon('more', 16);
+      document.getElementById('btnOverflow').innerHTML = icon('menu', 19);
 
       const sel = document.getElementById('projectSelect');
       if (!state.projects.length) {
-        sel.innerHTML = `<option value="">No Projects</option>`;
+        sel.innerHTML = `<option value="">No Projects</option><option value="__new__">+ New Project...</option>`;
+        sel.value = '';
       } else {
-        sel.innerHTML = state.projects.map(p => `<option value="${esc(p.id)}" ${p.id === state.activeProjectId ? 'selected' : ''}>${esc(p.name || 'Untitled')}</option>`).join('');
+        sel.innerHTML = state.projects
+          .map(p => `<option value="${esc(p.id)}" ${p.id === state.activeProjectId ? 'selected' : ''}>${esc(p.name || 'Untitled')}</option>`)
+          .join('') + `<option value="__new__">+ New Project...</option>`;
       }
 
       document.getElementById('desktopNav').innerHTML = NAV_TABS.map(t => `
@@ -3060,6 +3229,13 @@ notify pgrst, 'reload schema';`;
         </button>`).join('');
 
       document.getElementById('overflowMenu').innerHTML = `
+        <button class="menu-item" data-menu="supabase-sync" style="justify-content:space-between;">
+          <span style="display:inline-flex;align-items:center;gap:9px;">${icon('cloud', 14)} Supabase Sync</span>
+          <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--text-muted);">
+            <span class="sync-dot" id="menuSyncDot"></span>
+            <span id="menuSyncLabel">Local</span>
+          </span>
+        </button>
         <button class="menu-item" data-menu="ai-image">${icon('sparkles', 14)} AI Image (Puter.js)</button>
         <button class="menu-item" data-menu="project-settings">${icon('edit', 14)} Project Settings</button>
         <div class="menu-sep"></div>
@@ -3075,7 +3251,6 @@ notify pgrst, 'reload schema';`;
       `;
 
       updateSyncIndicator();
-      updateUndoButtons();
     }
 
     function closeModal() {
@@ -3282,12 +3457,8 @@ notify pgrst, 'reload schema';`;
         g.shots.push(s);
       }
       const groups = [...map.values()].sort((a, b) => a.key - b.key);
-      for (const g of groups) {
-        g.shots.sort((a, b) => (a.story_order || 0) - (b.story_order || 0));
-      }
-      if (unassigned.length) {
-        groups.push({ key: 'unassigned', heading: 'Unassigned', shots: unassigned });
-      }
+      for (const g of groups) g.shots.sort((a, b) => (a.story_order || 0) - (b.story_order || 0));
+      if (unassigned.length) groups.push({ key: 'unassigned', heading: 'Unassigned', shots: unassigned });
       return groups;
     }
 
@@ -3325,9 +3496,11 @@ notify pgrst, 'reload schema';`;
           ${ui.sbView !== 'film' ? `
             <div class="shot-body">
               ${s.title ? `<div class="shot-title">${esc(s.title)}</div>` : ''}
-              ${s.action ? `<div class="shot-action">${esc(s.action)}</div>` : (!s.title ? `<div class="shot-action" style="color:var(--text-dim);font-style:italic;">Click to add shot details...</div>` : '')}
+              ${s.action
+                ? `<div class="shot-action">${esc(s.action)}</div>`
+                : (!s.title ? `<div class="shot-action shot-action-empty">Click to add shot details...</div>` : '')}
               ${specs.length ? `<div class="shot-tags">${specs.map(x => `<span class="badge" title="${esc(x)}">${esc(x)}</span>`).join('')}</div>` : ''}
-            </div>` : (s.action ? `<div class="shot-body" style="padding:8px 10px;"><div class="shot-action" style="-webkit-line-clamp:2;">${esc(s.action)}</div></div>` : '')}
+            </div>` : (s.action ? `<div class="shot-body" style="padding:8px 10px;min-height:0;"><div class="shot-action" style="min-height:0;-webkit-line-clamp:2;">${esc(s.action)}</div></div>` : '')}
         </article>`;
     }
 
@@ -3360,7 +3533,7 @@ notify pgrst, 'reload schema';`;
               <option value="all" ${ui.sbSceneFilter === 'all' ? 'selected' : ''}>All Scenes</option>
               ${groups.map(g => `<option value="${esc(g.key)}" ${String(ui.sbSceneFilter) === String(g.key) ? 'selected' : ''}>${g.key === 'unassigned' ? 'Unassigned' : `Scene ${g.key}${g.heading ? ` — ${esc(g.heading)}` : ''}`}</option>`).join('')}
             </select>
-            <input class="input" id="sbSearch" style="width:170px;height:32px;padding:0 10px;" placeholder="Search shots..." value="${esc(ui.sbSearch)}" />
+            <input class="input" id="sbSearch" style="width:170px;height:34px;padding:0 10px;" placeholder="Search shots..." value="${esc(ui.sbSearch)}" />
           </div>
           <div class="view-bar-right">
             <div class="seg">
@@ -3498,44 +3671,181 @@ notify pgrst, 'reload schema';`;
 
     function refreshShotCardLive(shotId) {
       const scrollY = window.scrollY;
-      if (activeTab === 'storyboard') {
-        renderStoryboard();
-      } else if (activeTab === 'onset') {
-        renderOnSet();
-      } else if (activeTab === 'plan') {
-        renderPlan();
-      }
+      if (activeTab === 'storyboard') renderStoryboard();
+      else if (activeTab === 'onset') renderOnSet();
+      else if (activeTab === 'plan') renderPlan();
       if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
+    }
+
+    /* Persistent Combinable Multi-Select Dropdown Helpers */
+    function comboTriggerInnerHtml(selected, label) {
+      if (!selected.length) return `<span class="combo-placeholder">Select ${esc(label.toLowerCase())}...</span>`;
+      if (selected.length === 1) return `<span class="combo-value">${esc(selected[0])}</span>`;
+      return `<span class="combo-value">${selected.length} selected</span>`;
+    }
+
+    function comboChipsInnerHtml(field, selected) {
+      return selected
+        .map(v => `<span class="chip">${esc(v)}<button type="button" data-multi-remove="${field}" data-multi-val="${esc(v)}" aria-label="Remove ${esc(v)}">&times;</button></span>`)
+        .join('');
+    }
+
+    function comboListInnerHtml(field, groups, selected, filterText) {
+      const selSet = new Set(selected);
+      const known = new Set(groups.flatMap(g => g.items));
+      const customs = selected.filter(v => !known.has(v));
+      const allGroups = customs.length ? [...groups, { group: 'Custom', items: customs }] : groups;
+      const fq = (filterText || '').trim().toLowerCase();
+      const filteredGroups = allGroups
+        .map(g => ({
+          group: g.group,
+          items: !fq ? g.items : g.items.filter(it => it.toLowerCase().includes(fq) || g.group.toLowerCase().includes(fq))
+        }))
+        .filter(g => g.items.length > 0);
+
+      if (!filteredGroups.length) return `<div class="combo-empty">No matching options</div>`;
+      return filteredGroups.map(g => `
+        <div class="combo-group">
+          <div class="combo-group-lbl">${esc(g.group)}</div>
+          ${g.items.map(it => {
+            const on = selSet.has(it);
+            return `
+              <button type="button" class="combo-opt ${on ? 'selected' : ''}" data-combo-opt="${field}" data-opt-val="${esc(it)}" role="option" aria-selected="${on ? 'true' : 'false'}">
+                <span class="combo-check">${on ? icon('check', 11) : ''}</span>
+                <span class="combo-opt-lbl">${esc(it)}</span>
+              </button>`;
+          }).join('')}
+        </div>`).join('');
     }
 
     function renderMultiSelectHtml(field, label, groups, rawValue) {
       const selected = parseComboValues(rawValue);
-      const selSet = new Set(selected);
-      const known = new Set(groups.flatMap(g => g.items));
-      const customs = selected.filter(v => !known.has(v));
+      const isOpen = ui.openCombos.has(field);
+      const filterVal = ui.comboSearch[field] || '';
 
       return `
         <div class="field" data-multi-field="${field}">
-          <label for="ms_${field}">${esc(label)} <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--text-dim);">(combine multiple)</span></label>
+          <label>${esc(label)}</label>
           <div class="multi-wrap">
-            <select class="select" id="ms_${field}" data-multi-select="${field}">
-              <option value="">+ Add ${esc(label.toLowerCase())}...</option>
-              ${groups.map(g => `
-                <optgroup label="${esc(g.group)}">
-                  ${g.items.map(it => `<option value="${esc(it)}">${selSet.has(it) ? '\u2713 ' : ''}${esc(it)}</option>`).join('')}
-                </optgroup>`).join('')}
-              ${customs.length ? `<optgroup label="Custom">${customs.map(c => `<option value="${esc(c)}">\u2713 ${esc(c)}</option>`).join('')}</optgroup>` : ''}
-            </select>
-            ${selected.length ? `
-              <div class="chip-list">
-                ${selected.map((v, i) => `<span class="chip">${esc(v)}<button type="button" data-multi-remove="${field}" data-multi-idx="${i}" aria-label="Remove ${esc(v)}">&times;</button></span>`).join('')}
+            <button type="button" class="combo-trigger ${isOpen ? 'open' : ''}" data-combo-toggle="${field}" aria-expanded="${isOpen ? 'true' : 'false'}">
+              <span class="combo-trigger-text" data-combo-summary="${field}">${comboTriggerInnerHtml(selected, label)}</span>
+              <span class="combo-chevron">${icon('chevronDown', 14)}</span>
+            </button>
+            <div class="chip-list ${selected.length ? '' : 'hidden'}" data-combo-chips="${field}">
+              ${comboChipsInnerHtml(field, selected)}
+            </div>
+            ${isOpen ? `
+              <div class="combo-panel" data-combo-panel="${field}">
+                <div class="combo-panel-hdr">
+                  <input type="text" class="combo-search" data-combo-search="${field}" value="${esc(filterVal)}" placeholder="Filter ${esc(label.toLowerCase())}..." />
+                  <button type="button" class="btn btn-sm btn-primary" data-combo-done="${field}">Done</button>
+                </div>
+                <div class="combo-list" data-combo-list="${field}">
+                  ${comboListInnerHtml(field, groups, selected, filterVal)}
+                </div>
               </div>` : ''}
           </div>
         </div>`;
     }
 
+    function bindMultiSelect(field, label, groups, shotObj, shotId) {
+      const container = document.getElementById(`multi_${field}`);
+      if (!container) return;
+
+      const syncSummaryAndChips = (selected) => {
+        const summaryEl = container.querySelector(`[data-combo-summary="${field}"]`);
+        if (summaryEl) summaryEl.innerHTML = comboTriggerInnerHtml(selected, label);
+        const chipsEl = container.querySelector(`[data-combo-chips="${field}"]`);
+        if (chipsEl) {
+          chipsEl.innerHTML = comboChipsInnerHtml(field, selected);
+          chipsEl.classList.toggle('hidden', selected.length === 0);
+          bindChipRemovers();
+        }
+      };
+
+      const syncOptionRowStates = (selected) => {
+        const selSet = new Set(selected);
+        container.querySelectorAll(`[data-combo-opt="${field}"]`).forEach(btn => {
+          const on = selSet.has(btn.dataset.optVal);
+          btn.classList.toggle('selected', on);
+          btn.setAttribute('aria-selected', on ? 'true' : 'false');
+          const chk = btn.querySelector('.combo-check');
+          if (chk) chk.innerHTML = on ? icon('check', 11) : '';
+        });
+      };
+
+      const bindChipRemovers = () => {
+        container.querySelectorAll(`[data-multi-remove="${field}"]`).forEach(btn => {
+          btn.addEventListener('click', () => {
+            const val = btn.dataset.multiVal;
+            const cur = parseComboValues(shotObj[field]).filter(v => v !== val);
+            shotObj[field] = joinComboValues(cur);
+            shotObj.updated_at = nowIso();
+            commit({ immediateSave: true });
+            syncSummaryAndChips(cur);
+            syncOptionRowStates(cur);
+            refreshShotCardLive(shotId);
+          });
+        });
+      };
+
+      const bindOptions = () => {
+        container.querySelectorAll(`[data-combo-opt="${field}"]`).forEach(btn => {
+          btn.addEventListener('click', () => {
+            const picked = btn.dataset.optVal;
+            const cur = parseComboValues(shotObj[field]);
+            const idx = cur.indexOf(picked);
+            if (idx >= 0) cur.splice(idx, 1);
+            else cur.push(picked);
+            shotObj[field] = joinComboValues(cur);
+            shotObj.updated_at = nowIso();
+            commit({ immediateSave: true });
+            // Update in place so the dropdown stays open with zero scroll jump
+            syncOptionRowStates(cur);
+            syncSummaryAndChips(cur);
+            refreshShotCardLive(shotId);
+          });
+        });
+      };
+
+      const rerenderContainer = () => {
+        container.innerHTML = renderMultiSelectHtml(field, label, groups, shotObj[field]);
+        bindMultiSelect(field, label, groups, shotObj, shotId);
+      };
+
+      container.querySelector(`[data-combo-toggle="${field}"]`)?.addEventListener('click', () => {
+        if (ui.openCombos.has(field)) {
+          ui.openCombos.delete(field);
+          delete ui.comboSearch[field];
+        } else {
+          ui.openCombos.add(field);
+        }
+        rerenderContainer();
+      });
+
+      container.querySelector(`[data-combo-done="${field}"]`)?.addEventListener('click', () => {
+        ui.openCombos.delete(field);
+        delete ui.comboSearch[field];
+        rerenderContainer();
+      });
+
+      container.querySelector(`[data-combo-search="${field}"]`)?.addEventListener('input', e => {
+        ui.comboSearch[field] = e.target.value;
+        const listEl = container.querySelector(`[data-combo-list="${field}"]`);
+        if (listEl) {
+          listEl.innerHTML = comboListInnerHtml(field, groups, parseComboValues(shotObj[field]), ui.comboSearch[field]);
+          bindOptions();
+        }
+      });
+
+      bindChipRemovers();
+      bindOptions();
+    }
+
     function closeInspector() {
       ui.inspectorShotId = null;
+      ui.openCombos.clear();
+      ui.comboSearch = {};
       document.getElementById('drawerRoot').innerHTML = '';
     }
 
@@ -3543,6 +3853,10 @@ notify pgrst, 'reload schema';`;
       const s = state.shots.find(x => x.id === shotId);
       const p = activeProject();
       if (!s || !p) { closeInspector(); return; }
+      if (ui.inspectorShotId !== shotId) {
+        ui.openCombos.clear();
+        ui.comboSearch = {};
+      }
       ui.inspectorShotId = shotId;
       const imgSrc = s.image_url || s.image_data || '';
       const hasFrameUndo = !!ui.frameUndo[`shot:${shotId}`];
@@ -3556,122 +3870,124 @@ notify pgrst, 'reload schema';`;
               <span class="scene-badge" id="insBadge">${esc(s.label || `SC ${s.scene_num}`)}</span>
               <span style="font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Shot Card</span>
             </div>
-            <div style="display:flex;gap:4px;">
+            <div style="display:flex;gap:6px;">
               <button class="btn btn-sm ${s.completed ? 'btn-ok' : ''}" id="insComplete" type="button">${icon('check', 13)} ${s.completed ? 'Done' : 'Mark Done'}</button>
-              <button class="btn btn-icon btn-ghost" id="insClose" type="button">${icon('x', 16)}</button>
+              <button class="btn btn-icon btn-ghost btn-sm" id="insClose" type="button" aria-label="Close">${icon('x', 16)}</button>
             </div>
           </div>
 
           <div class="drawer-body">
-            <div style="border-radius:10px;overflow:hidden;border:1px solid var(--border);background:#0c0c0e;">
-              <div style="aspect-ratio:${aspectToCss(p.aspect_ratio)};display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;">
+            <div class="ins-frame-box">
+              <div class="ins-frame-preview" style="aspect-ratio:${aspectToCss(p.aspect_ratio)};">
                 ${imgSrc
-                  ? `<img src="${imgSrc}" alt="Shot frame" style="width:100%;height:100%;object-fit:cover;display:block;" />`
-                  : `<div style="color:var(--text-dim);font-size:12px;">No frame yet</div>`}
+                  ? `<img src="${imgSrc}" alt="Shot frame" />`
+                  : `<div style="color:var(--text-dim);font-size:12.5px;">No frame yet</div>`}
               </div>
-              <div style="display:flex;flex-wrap:wrap;gap:6px;padding:8px;background:var(--bg-card);border-top:1px solid var(--border);">
-                <button class="btn btn-sm" id="insUpload" type="button">${icon('upload', 13)} Upload Photo</button>
-                <button class="btn btn-sm btn-primary" id="insAI" type="button">${icon('sparkles', 13)} AI Generate</button>
-                <button class="btn btn-sm" id="insSketch" type="button">${icon('pen', 13)} Sketch</button>
-                ${hasFrameUndo ? `<button class="btn btn-sm" id="insUndoFrame" type="button">${icon('undo', 13)} Undo</button>` : ''}
-                ${imgSrc ? `<button class="btn btn-sm btn-ghost" id="insClearImg" type="button" style="margin-left:auto;">${icon('trash', 13)}</button>` : ''}
-              </div>
-            </div>
-
-            <div class="grid-3">
-              <div class="field">
-                <label for="f_label">Shot Label</label>
-                <input class="input mono" id="f_label" data-shot-field="label" value="${esc(s.label)}" placeholder="1A" />
-              </div>
-              <div class="field">
-                <label for="f_scene_num">Scene #</label>
-                <input class="input mono" id="f_scene_num" data-shot-field="scene_num" type="number" min="1" value="${esc(s.scene_num || 1)}" />
-              </div>
-              <div class="field">
-                <label for="f_assigned">Status</label>
-                <select class="select" id="f_assigned" data-shot-field="assigned">
-                  <option value="true" ${s.assigned !== false ? 'selected' : ''}>Assigned</option>
-                  <option value="false" ${s.assigned === false ? 'selected' : ''}>Unassigned</option>
-                </select>
+              <div class="ins-frame-bar">
+                <button class="btn btn-sm btn-grow" id="insUpload" type="button">${icon('upload', 13)} Upload</button>
+                <button class="btn btn-sm btn-primary btn-grow" id="insAI" type="button">${icon('sparkles', 13)} AI Frame</button>
+                <button class="btn btn-sm btn-grow" id="insSketch" type="button">${icon('pen', 13)} Sketch</button>
+                ${hasFrameUndo ? `<button class="btn btn-icon btn-sm" id="insUndoFrame" type="button" title="Undo image change">${icon('undo', 13)}</button>` : ''}
+                ${imgSrc ? `<button class="btn btn-icon btn-sm btn-ghost" id="insClearImg" type="button" title="Remove frame">${icon('trash', 13)}</button>` : ''}
               </div>
             </div>
 
-            <div class="field">
-              <label for="f_scene_heading">Scene Heading</label>
-              <input class="input mono" id="f_scene_heading" data-shot-field="scene_heading" value="${esc(s.scene_heading)}" placeholder="INT. LOCATION - NIGHT" />
-            </div>
-
-            <div class="field">
-              <label for="f_title">Shot Title</label>
-              <input class="input" id="f_title" data-shot-field="title" value="${esc(s.title)}" placeholder="Short descriptor" />
-            </div>
-
-            <div class="field">
-              <label for="f_action">Action</label>
-              <textarea class="textarea" id="f_action" data-shot-field="action" rows="3" placeholder="What happens in this frame...">${esc(s.action)}</textarea>
-            </div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label for="f_camera">Camera</label>
-                <input class="input" id="f_camera" data-shot-field="camera" value="${esc(s.camera)}" placeholder="e.g. FX6 / Alexa Mini" />
+            <div class="ins-section" style="border-top:none;padding-top:0;">
+              <h4 class="ins-sec-title">Basic Info</h4>
+              <div class="grid-3">
+                <div class="field">
+                  <label for="f_label">Shot Label</label>
+                  <input class="input mono" id="f_label" data-shot-field="label" value="${esc(s.label)}" placeholder="1A" />
+                </div>
+                <div class="field">
+                  <label for="f_scene_num">Scene #</label>
+                  <input class="input mono" id="f_scene_num" data-shot-field="scene_num" type="number" min="1" value="${esc(s.scene_num || 1)}" placeholder="1" />
+                </div>
+                <div class="field">
+                  <label for="f_assigned">Status</label>
+                  <select class="select" id="f_assigned" data-shot-field="assigned">
+                    <option value="true" ${s.assigned !== false ? 'selected' : ''}>Assigned</option>
+                    <option value="false" ${s.assigned === false ? 'selected' : ''}>Unassigned</option>
+                  </select>
+                </div>
               </div>
               <div class="field">
-                <label for="f_lens">Lens</label>
-                <input class="input" id="f_lens" data-shot-field="lens" value="${esc(s.lens)}" placeholder="e.g. 35mm T1.5" />
-              </div>
-            </div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label for="f_shot_size">Shot Size</label>
-                <select class="select" id="f_shot_size" data-shot-field="shot_size">
-                  <option value="">—</option>
-                  ${SHOT_SIZES.map(sz => `<option value="${esc(sz)}" ${s.shot_size === sz ? 'selected' : ''}>${esc(sz)}</option>`).join('')}
-                  ${s.shot_size && !SHOT_SIZES.includes(s.shot_size) ? `<option value="${esc(s.shot_size)}" selected>${esc(s.shot_size)}</option>` : ''}
-                </select>
+                <label for="f_scene_heading">Scene Heading</label>
+                <input class="input mono" id="f_scene_heading" data-shot-field="scene_heading" value="${esc(s.scene_heading)}" placeholder="INT. LOCATION - NIGHT" />
               </div>
               <div class="field">
-                <label for="f_fps">FPS</label>
-                <input class="input mono" id="f_fps" data-shot-field="fps" value="${esc(s.fps)}" placeholder="24" />
+                <label for="f_title">Shot Title</label>
+                <input class="input" id="f_title" data-shot-field="title" value="${esc(s.title)}" placeholder="Short shot title" />
+              </div>
+              <div class="field">
+                <label for="f_action">Action</label>
+                <textarea class="textarea" id="f_action" data-shot-field="action" rows="3" placeholder="What happens in this frame...">${esc(s.action)}</textarea>
               </div>
             </div>
 
-            <div id="multi_composition">${renderMultiSelectHtml('composition', 'Composition', COMPOSITION_OPTIONS, s.composition)}</div>
-            <div id="multi_angle">${renderMultiSelectHtml('angle', 'Angle', ANGLE_OPTIONS, s.angle)}</div>
-            <div id="multi_movement">${renderMultiSelectHtml('movement', 'Movement', MOVEMENT_OPTIONS, s.movement)}</div>
-
-            <div class="grid-2">
-              <div class="field">
-                <label for="f_location">Location</label>
-                <input class="input" id="f_location" data-shot-field="location" value="${esc(s.location)}" />
+            <div class="ins-section">
+              <h4 class="ins-sec-title">Camera &amp; Framing</h4>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="f_camera">Camera</label>
+                  <input class="input" id="f_camera" data-shot-field="camera" value="${esc(s.camera)}" placeholder="FX6 / Alexa Mini" />
+                </div>
+                <div class="field">
+                  <label for="f_lens">Lens</label>
+                  <input class="input" id="f_lens" data-shot-field="lens" value="${esc(s.lens)}" placeholder="35mm T1.5" />
+                </div>
               </div>
-              <div class="field">
-                <label for="f_cast">Cast</label>
-                <input class="input" id="f_cast" data-shot-field="cast_list" value="${esc(s.cast_list)}" />
+              <div class="grid-2">
+                <div class="field">
+                  <label for="f_shot_size">Shot Size</label>
+                  <select class="select" id="f_shot_size" data-shot-field="shot_size">
+                    <option value="">Select size...</option>
+                    ${SHOT_SIZES.map(sz => `<option value="${esc(sz)}" ${s.shot_size === sz ? 'selected' : ''}>${esc(sz)}</option>`).join('')}
+                    ${s.shot_size && !SHOT_SIZES.includes(s.shot_size) ? `<option value="${esc(s.shot_size)}" selected>${esc(s.shot_size)}</option>` : ''}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="f_fps">FPS</label>
+                  <input class="input mono" id="f_fps" data-shot-field="fps" value="${esc(s.fps)}" placeholder="24" />
+                </div>
               </div>
+              <div id="multi_composition">${renderMultiSelectHtml('composition', 'Composition', COMPOSITION_OPTIONS, s.composition)}</div>
+              <div id="multi_angle">${renderMultiSelectHtml('angle', 'Angle', ANGLE_OPTIONS, s.angle)}</div>
+              <div id="multi_movement">${renderMultiSelectHtml('movement', 'Movement', MOVEMENT_OPTIONS, s.movement)}</div>
             </div>
 
-            <div class="field">
-              <label for="f_notes">Notes</label>
-              <textarea class="textarea" id="f_notes" data-shot-field="notes" rows="2">${esc(s.notes)}</textarea>
-            </div>
-
-            <div class="grid-3">
-              <div class="field">
-                <label for="f_day">Shoot Day</label>
-                <select class="select" id="f_day" data-shot-field="shoot_day">
-                  <option value="">Unscheduled</option>
-                  ${Array.from({ length: Math.max(1, p.days || 1) }, (_, i) => i + 1).map(d => `<option value="${d}" ${Number(s.shoot_day) === d ? 'selected' : ''}>Day ${d}</option>`).join('')}
-                </select>
+            <div class="ins-section">
+              <h4 class="ins-sec-title">Production &amp; Schedule</h4>
+              <div class="grid-2">
+                <div class="field">
+                  <label for="f_location">Location</label>
+                  <input class="input" id="f_location" data-shot-field="location" value="${esc(s.location)}" placeholder="Location name" />
+                </div>
+                <div class="field">
+                  <label for="f_cast">Cast</label>
+                  <input class="input" id="f_cast" data-shot-field="cast_list" value="${esc(s.cast_list)}" placeholder="Characters" />
+                </div>
+              </div>
+              <div class="grid-3">
+                <div class="field">
+                  <label for="f_day">Shoot Day</label>
+                  <select class="select" id="f_day" data-shot-field="shoot_day">
+                    <option value="">None</option>
+                    ${Array.from({ length: Math.max(1, p.days || 1) }, (_, i) => i + 1).map(d => `<option value="${d}" ${Number(s.shoot_day) === d ? 'selected' : ''}>Day ${d}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="f_dur">Dur (min)</label>
+                  <input class="input mono" id="f_dur" data-shot-field="duration_min" type="number" min="1" value="${s.duration_min ?? ''}" placeholder="20" />
+                </div>
+                <div class="field">
+                  <label for="f_buf">Buf (min)</label>
+                  <input class="input mono" id="f_buf" data-shot-field="buffer_min" type="number" min="0" value="${s.buffer_min ?? ''}" placeholder="0" />
+                </div>
               </div>
               <div class="field">
-                <label for="f_dur">Dur (min)</label>
-                <input class="input mono" id="f_dur" data-shot-field="duration_min" type="number" min="1" value="${s.duration_min ?? ''}" />
-              </div>
-              <div class="field">
-                <label for="f_buf">Buf (min)</label>
-                <input class="input mono" id="f_buf" data-shot-field="buffer_min" type="number" min="0" value="${s.buffer_min ?? ''}" />
+                <label for="f_notes">Notes</label>
+                <textarea class="textarea" id="f_notes" data-shot-field="notes" rows="3" placeholder="Additional crew or continuity notes...">${esc(s.notes)}</textarea>
               </div>
             </div>
           </div>
@@ -3754,40 +4070,9 @@ notify pgrst, 'reload schema';`;
         el.addEventListener('change', () => handleFieldUpdate(el));
       });
 
-      const bindMultiSelect = (field, label, groups) => {
-        const container = document.getElementById(`multi_${field}`);
-        if (!container) return;
-        const sel = container.querySelector(`[data-multi-select="${field}"]`);
-        sel?.addEventListener('change', () => {
-          const picked = sel.value;
-          if (!picked) return;
-          const cur = parseComboValues(s[field]);
-          if (!cur.includes(picked)) cur.push(picked);
-          s[field] = joinComboValues(cur);
-          s.updated_at = nowIso();
-          commit({ immediateSave: true });
-          container.innerHTML = renderMultiSelectHtml(field, label, groups, s[field]);
-          bindMultiSelect(field, label, groups);
-          refreshShotCardLive(shotId);
-        });
-        container.querySelectorAll(`[data-multi-remove="${field}"]`).forEach(btn => {
-          btn.addEventListener('click', () => {
-            const idx = Number(btn.dataset.multiIdx);
-            const cur = parseComboValues(s[field]);
-            cur.splice(idx, 1);
-            s[field] = joinComboValues(cur);
-            s.updated_at = nowIso();
-            commit({ immediateSave: true });
-            container.innerHTML = renderMultiSelectHtml(field, label, groups, s[field]);
-            bindMultiSelect(field, label, groups);
-            refreshShotCardLive(shotId);
-          });
-        });
-      };
-
-      bindMultiSelect('composition', 'Composition', COMPOSITION_OPTIONS);
-      bindMultiSelect('angle', 'Angle', ANGLE_OPTIONS);
-      bindMultiSelect('movement', 'Movement', MOVEMENT_OPTIONS);
+      bindMultiSelect('composition', 'Composition', COMPOSITION_OPTIONS, s, shotId);
+      bindMultiSelect('angle', 'Angle', ANGLE_OPTIONS, s, shotId);
+      bindMultiSelect('movement', 'Movement', MOVEMENT_OPTIONS, s, shotId);
     }
 
     /* =====================================================================
@@ -3841,9 +4126,9 @@ notify pgrst, 'reload schema';`;
                     </div>
                   </div>
                   <div class="mood-body">
-                    <input class="input" style="height:30px;padding:0 8px;font-size:12.5px;" data-mood-field="title" data-mood-id="${esc(m.id)}" value="${esc(m.title)}" placeholder="Title" />
-                    <input class="input" style="height:28px;padding:0 8px;font-size:11.5px;" data-mood-field="tag" data-mood-id="${esc(m.id)}" value="${esc(m.tag)}" placeholder="Tag" />
-                    <textarea class="textarea" style="min-height:46px;font-size:12px;padding:6px 8px;" data-mood-field="notes" data-mood-id="${esc(m.id)}" placeholder="Lighting, texture, color notes...">${esc(m.notes)}</textarea>
+                    <input class="input" style="height:32px;padding:0 9px;font-size:12.5px;" data-mood-field="title" data-mood-id="${esc(m.id)}" value="${esc(m.title)}" placeholder="Title" />
+                    <input class="input" style="height:30px;padding:0 9px;font-size:12px;" data-mood-field="tag" data-mood-id="${esc(m.id)}" value="${esc(m.tag)}" placeholder="Tag" />
+                    <textarea class="textarea" style="min-height:54px;font-size:12px;padding:7px 9px;" data-mood-field="notes" data-mood-id="${esc(m.id)}" placeholder="Lighting, texture, color notes...">${esc(m.notes)}</textarea>
                   </div>
                 </div>`;
             }).join('')}
@@ -3904,7 +4189,6 @@ notify pgrst, 'reload schema';`;
         el.addEventListener('change', update);
       });
 
-      // Canvas drag & resize
       document.querySelectorAll('[data-cv-drag]').forEach(hdr => {
         hdr.addEventListener('pointerdown', e => {
           if (e.target.closest('button')) return;
@@ -4001,10 +4285,7 @@ notify pgrst, 'reload schema';`;
         const t = l.trim();
         if (/^(INT\.|EXT\.|INT\/EXT\.|I\/E\.)/i.test(t)) headings.push(t.toUpperCase());
       }
-      if (!headings.length) {
-        toast('No INT./EXT. scene headings found', 'err');
-        return;
-      }
+      if (!headings.length) { toast('No INT./EXT. scene headings found', 'err'); return; }
       let added = 0;
       headings.forEach((h, idx) => {
         const num = idx + 1;
@@ -4028,9 +4309,7 @@ notify pgrst, 'reload schema';`;
 
       root.innerHTML = `
         <div class="view-bar">
-          <div class="view-bar-left">
-            <h1 class="view-title">Script Studio</h1>
-          </div>
+          <div class="view-bar-left"><h1 class="view-title">Script Studio</h1></div>
           <div class="view-bar-right">
             <button class="btn btn-primary" id="btnParseScenes">${icon('layoutGrid', 14)} Parse Scenes &rarr; Storyboard</button>
           </div>
@@ -4135,7 +4414,7 @@ notify pgrst, 'reload schema';`;
               <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                 <strong style="font-size:15px;">Day ${day} Schedule</strong>
                 <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text-muted);">
-                  Call <input class="input mono" id="planCallTime" type="time" style="width:105px;height:28px;padding:0 6px;" value="${esc(ripple.startStr)}" />
+                  Call <input class="input mono" id="planCallTime" type="time" style="width:105px;height:30px;padding:0 6px;" value="${esc(ripple.startStr)}" />
                 </label>
                 <span class="mono" style="font-size:12px;color:var(--text-dim);">Wrap ~ ${esc(ripple.endStr)}</span>
               </div>
@@ -4294,7 +4573,7 @@ notify pgrst, 'reload schema';`;
     }
 
     /* =====================================================================
-       SECTION 13 — ON SET MODULE (SCENE DROPDOWN, SINGLE & LIST VIEWS)
+       SECTION 13 — ON SET MODULE
        ===================================================================== */
     function getOnSetShots(p) {
       const all = projectShots(p.id);
@@ -4304,10 +4583,7 @@ notify pgrst, 'reload schema';`;
     }
 
     async function toggleWakeLock() {
-      if (!('wakeLock' in navigator)) {
-        toast('Screen Wake Lock not supported on this browser', 'err');
-        return;
-      }
+      if (!('wakeLock' in navigator)) { toast('Screen Wake Lock not supported on this browser', 'err'); return; }
       try {
         if (ui.wakeActive && ui.wakeLock) {
           await ui.wakeLock.release();
@@ -4331,9 +4607,7 @@ notify pgrst, 'reload schema';`;
 
       const allShots = projectShots(p.id);
       const groups = getSceneGroups(allShots);
-      if (ui.onSetScene !== 'all' && !groups.some(g => String(g.key) === String(ui.onSetScene))) {
-        ui.onSetScene = 'all';
-      }
+      if (ui.onSetScene !== 'all' && !groups.some(g => String(g.key) === String(ui.onSetScene))) ui.onSetScene = 'all';
 
       const list = getOnSetShots(p);
       if (ui.onSetIndex >= list.length) ui.onSetIndex = Math.max(0, list.length - 1);
@@ -4481,8 +4755,7 @@ notify pgrst, 'reload schema';`;
     }
 
     /* =====================================================================
-       SECTION 14 — EXPORTS: SCENE-PER-PAGE PDF (IMAGE + ACTION ONLY),
-                    CALL SHEET PDF, CSV, JSON BACKUP & OFFLINE QR BRIEF
+       SECTION 14 — EXPORTS: SCENE-PER-PAGE PDF, CALL SHEET, CSV, JSON, QR
        ===================================================================== */
     function printStoryboard() {
       const p = activeProject();
@@ -4591,9 +4864,7 @@ notify pgrst, 'reload schema';`;
       const cols = ['label','scene_num','scene_heading','title','action','camera','lens','composition','shot_size','angle','movement','fps','location','cast_list','shoot_day','duration_min','buffer_min','completed','notes'];
       const escCsv = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
       const lines = [cols.join(',')];
-      for (const s of projectShots(p.id)) {
-        lines.push(cols.map(c => escCsv(s[c])).join(','));
-      }
+      for (const s of projectShots(p.id)) lines.push(cols.map(c => escCsv(s[c])).join(','));
       downloadBlob(lines.join('\n'), `${(p.name || 'frameboard').replace(/[^a-z0-9]+/gi, '_')}_shots.csv`, 'text/csv;charset=utf-8;');
       toast('CSV exported', 'ok');
     }
@@ -4688,7 +4959,6 @@ notify pgrst, 'reload schema';`;
       let pi = 0;
       for (let i = bits.length / 8; i < spec.data; i++) data[i] = pads[pi++ % 2];
 
-      // Block split & EC interleave
       const blkSize = spec.data / spec.blocks;
       const dBlocks = [], eBlocks = [];
       for (let b = 0; b < spec.blocks; b++) {
@@ -4721,7 +4991,6 @@ notify pgrst, 'reload schema';`;
           setF(c + dr, c + dc, Math.max(Math.abs(dr), Math.abs(dc)) !== 1);
         }
       }
-      // Reserve format cells
       for (let i = 0; i <= 8; i++) {
         if (!func[8][i]) setF(8, i, 0);
         if (!func[i][8]) setF(i, 8, 0);
@@ -4731,7 +5000,6 @@ notify pgrst, 'reload schema';`;
         if (i < 7) setF(N - 1 - i, 8, 0);
       }
 
-      // Place data bits zig-zag
       const stream = [];
       for (const cw of codewords) for (let i = 7; i >= 0; i--) stream.push((cw >> i) & 1);
       let bitIdx = 0;
@@ -4744,14 +5012,13 @@ notify pgrst, 'reload schema';`;
             const cc = c - dx;
             if (!func[r][cc]) {
               const raw = bitIdx < stream.length ? stream[bitIdx++] : 0;
-              mat[r][cc] = raw ^ ((r + cc) % 2 === 0 ? 1 : 0); // Mask 0
+              mat[r][cc] = raw ^ ((r + cc) % 2 === 0 ? 1 : 0);
             }
           }
         }
         up = !up;
       }
 
-      // Format bits for Mask 0
       const fmt = qrFormatBits(0);
       const putFmt = (r, c, i) => { mat[r][c] = (fmt >> i) & 1; };
       for (let i = 0; i <= 5; i++) putFmt(8, i, 14 - i);
@@ -4823,7 +5090,6 @@ notify pgrst, 'reload schema';`;
       state.scheduleBlocks.forEach(b => markDeleted('scheduleBlocks', b.id));
       state.projects.forEach(p => markDeleted('projects', p.id));
       state = emptyState();
-      ui.inspectorShotId = null;
       closeInspector();
       commit({ immediateSave: true });
       renderAll();
@@ -4851,6 +5117,11 @@ notify pgrst, 'reload schema';`;
        ===================================================================== */
     function bindGlobalEvents() {
       document.getElementById('projectSelect').addEventListener('change', e => {
+        if (e.target.value === '__new__') {
+          e.target.value = state.activeProjectId || '';
+          openProjectModal();
+          return;
+        }
         state.activeProjectId = e.target.value || null;
         ui.sbSceneFilter = 'all';
         ui.onSetScene = 'all';
@@ -4860,11 +5131,6 @@ notify pgrst, 'reload schema';`;
         commit({ skipSync: true, immediateSave: true });
         renderAll();
       });
-
-      document.getElementById('btnNewProject').addEventListener('click', () => openProjectModal());
-      document.getElementById('btnSyncModal').addEventListener('click', () => openSupabaseModal('conn'));
-      document.getElementById('btnUndo').addEventListener('click', doUndo);
-      document.getElementById('btnRedo').addEventListener('click', doRedo);
 
       const overflowBtn = document.getElementById('btnOverflow');
       const overflowMenu = document.getElementById('overflowMenu');
@@ -4877,7 +5143,8 @@ notify pgrst, 'reload schema';`;
         if (!item) return;
         overflowMenu.classList.add('hidden');
         const act = item.dataset.menu;
-        if (act === 'ai-image') openPuterModal(ui.inspectorShotId ? 'shot' : 'new-mood', ui.inspectorShotId || null);
+        if (act === 'supabase-sync') openSupabaseModal('conn');
+        else if (act === 'ai-image') openPuterModal(ui.inspectorShotId ? 'shot' : 'new-mood', ui.inspectorShotId || null);
         else if (act === 'project-settings') { const p = activeProject(); if (p) openProjectModal(p); else openProjectModal(); }
         else if (act === 'pdf-sb') printStoryboard();
         else if (act === 'pdf-call') printCallSheet();
@@ -4939,6 +5206,25 @@ notify pgrst, 'reload schema';`;
         const editing = tag === 'input' || tag === 'textarea' || tag === 'select' || document.activeElement?.isContentEditable;
         if (e.key === 'Escape') {
           if (document.getElementById('modalRoot').innerHTML) closeModal();
+          else if (ui.openCombos.size) {
+            const s = state.shots.find(x => x.id === ui.inspectorShotId);
+            ui.openCombos.clear();
+            ui.comboSearch = {};
+            if (s) {
+              const defs = [
+                ['composition', 'Composition', COMPOSITION_OPTIONS],
+                ['angle', 'Angle', ANGLE_OPTIONS],
+                ['movement', 'Movement', MOVEMENT_OPTIONS]
+              ];
+              defs.forEach(([field, label, groups]) => {
+                const c = document.getElementById(`multi_${field}`);
+                if (c) {
+                  c.innerHTML = renderMultiSelectHtml(field, label, groups, s[field]);
+                  bindMultiSelect(field, label, groups, s, s.id);
+                }
+              });
+            }
+          }
           else if (ui.inspectorShotId) closeInspector();
           overflowMenu.classList.add('hidden');
           return;
