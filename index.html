@@ -947,6 +947,57 @@ notify pgrst, 'reload schema';`;
       }
     ];
 
+    const MOVEMENT_OPTIONS = [
+      {
+        group: 'Static & Rotational Movements',
+        items: [
+          'Static / Locked-Off',
+          'Pan (Left / Right)',
+          'Whip Pan (Swish Pan)',
+          'Tilt (Up / Down)',
+          'Whip Tilt',
+          'Roll (Dutch Roll / Barrel Roll)'
+        ]
+      },
+      {
+        group: 'Linear & Tracking Movements',
+        items: [
+          'Push-In (Dolly In)',
+          'Pull-Out (Dolly Out)',
+          'Truck / Track (Left / Right)',
+          'Tracking / Follow Shot',
+          'Arc / Orbit (180° or 360°)',
+          'Reveal Shot (Slider / Dolly)'
+        ]
+      },
+      {
+        group: 'Vertical & Elevation Movements',
+        items: [
+          'Pedestal (Up / Down)',
+          'Crane / Jib (Boom Up / Down)',
+          'Aerial / Drone Flight'
+        ]
+      },
+      {
+        group: 'Lens-Based & Combined Movements',
+        items: [
+          'Zoom In / Zoom Out',
+          'Crash Zoom (Snap Zoom)',
+          'Dolly Zoom (Vertigo / Zolly)',
+          'Rack Focus (Focus Pull)'
+        ]
+      },
+      {
+        group: 'Stabilization & Rig Styles',
+        items: [
+          'Handheld',
+          'Gimbal / Steadicam',
+          'FPV Drone',
+          'Cable Cam'
+        ]
+      }
+    ];
+
     const puterUI = loadPuterPrefs();
     function loadPuterPrefs() {
       const defaults = {
@@ -3420,6 +3471,31 @@ notify pgrst, 'reload schema';`;
     }
 
     /* Shot Inspector Drawer — Department Tags REMOVED, Composition INCLUDED, Live Update FIXED */
+    function splitMultiSpec(val) {
+      return String(val || '').split(/\s+\+\s+/).map(x => x.trim()).filter(Boolean);
+    }
+
+    function addShotMultiSpec(shotId, key, val) {
+      if (!val) return;
+      const p = getProj(), s = p?.shots.find(x => x.id === shotId);
+      if (!s) return;
+      const list = splitMultiSpec(s[key]);
+      if (!list.includes(val)) {
+        list.push(val);
+        updateShot(shotId, key, list.join(' + '), 'live');
+      }
+      openInspector(shotId);
+    }
+
+    function removeShotMultiSpec(shotId, key, idx) {
+      const p = getProj(), s = p?.shots.find(x => x.id === shotId);
+      if (!s) return;
+      const list = splitMultiSpec(s[key]);
+      list.splice(idx, 1);
+      updateShot(shotId, key, list.join(' + '), 'live');
+      openInspector(shotId);
+    }
+
     function openInspector(id) {
       const p = getProj(), s = p?.shots.find(x => x.id === id);
       if (!s) return;
@@ -3429,11 +3505,12 @@ notify pgrst, 'reload schema';`;
       const nextId = idx < ordered.length - 1 ? ordered[idx + 1].id : null;
       const imgSrc = s.image_url || s.image_data || '';
       const f = (label, key, type = 'text') => `<div><label class="text-[10px] font-medium" style="color:var(--ink-muted);">${label}</label><input type="${type}" value="${esc(s[key] ?? '')}" oninput="updateShot('${s.id}','${key}',this.value,'live')" onchange="updateShot('${s.id}','${key}',this.value,'live')" class="w-full mt-1 h-9 px-2.5 rounded-lg fb-input ${type === 'number' ? 'font-mono' : ''}" /></div>`;
-      const fSelect = (label, key, groups) => {
-        const cur = s[key] ?? '';
-        const allItems = groups.flatMap(g => g.items);
-        const hasCustom = cur && !allItems.includes(cur);
-        return `<div><label class="text-[10px] font-medium" style="color:var(--ink-muted);">${label}</label><select onchange="updateShot('${s.id}','${key}',this.value,'live')" class="w-full mt-1 h-9 px-2 rounded-lg fb-input"><option value="" ${cur === '' ? 'selected' : ''}>—</option>${hasCustom ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ''}${groups.map(g => `<optgroup label="${esc(g.group)}">${g.items.map(opt => `<option value="${esc(opt)}" ${cur === opt ? 'selected' : ''}>${esc(opt)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+      const fMultiSelect = (label, key, groups) => {
+        const selected = splitMultiSpec(s[key]);
+        const chips = selected.length
+          ? `<div class="flex flex-wrap gap-1 mt-1.5">${selected.map((val, i) => `<span class="fb-chip pr-1">${esc(val)}<button type="button" class="border-0 bg-transparent p-0 leading-none cursor-pointer opacity-60 hover:opacity-100" style="color:inherit;" onclick="removeShotMultiSpec('${s.id}','${key}',${i})" title="Remove">${icon('x','w-2.5 h-2.5')}</button></span>`).join('')}</div>`
+          : '';
+        return `<div><label class="text-[10px] font-medium" style="color:var(--ink-muted);">${label}</label><select onchange="addShotMultiSpec('${s.id}','${key}',this.value);this.selectedIndex=0;" class="w-full mt-1 h-9 px-2 rounded-lg fb-input"><option value="" selected>+ Add ${label}…</option>${groups.map(g => `<optgroup label="${esc(g.group)}">${g.items.map(opt => `<option value="${esc(opt)}" ${selected.includes(opt) ? 'disabled' : ''}>${esc(opt)}${selected.includes(opt) ? ' ✓' : ''}</option>`).join('')}</optgroup>`).join('')}</select>${chips}</div>`;
       };
 
       document.getElementById('drawer-root').innerHTML = `
@@ -3484,11 +3561,11 @@ notify pgrst, 'reload schema';`;
                 ${f('Camera', 'camera')}
                 ${f('Lens', 'lens')}
               </div>
-              ${fSelect('Composition', 'composition', COMPOSITION_OPTIONS)}
+              ${fMultiSelect('Composition', 'composition', COMPOSITION_OPTIONS)}
+              ${fMultiSelect('Angle', 'angle', ANGLE_OPTIONS)}
+              ${fMultiSelect('Movement', 'movement', MOVEMENT_OPTIONS)}
               <div class="grid grid-cols-2 gap-2.5">
                 ${f('Shot Size', 'shot_size')}
-                ${fSelect('Angle', 'angle', ANGLE_OPTIONS)}
-                ${f('Movement', 'movement')}
                 ${f('FPS', 'fps')}
               </div>
               <div class="grid grid-cols-2 gap-2.5">
