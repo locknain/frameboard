@@ -669,25 +669,58 @@ create index if not exists idx_fb_shots_project_id on public.fb_shots(project_id
 create index if not exists idx_fb_mood_items_project_id on public.fb_mood_items(project_id);
 create index if not exists idx_fb_schedule_blocks_project_id on public.fb_schedule_blocks(project_id);
 
+-- Preserve any legacy fb_projects.title values inside name
 do $$
 begin
-  alter table public.fb_projects alter column user_id drop not null;
-exception when undefined_column then null;
+  if exists (
+    select 1 from information_schema.columns
+    where table_schema = 'public' and table_name = 'fb_projects' and column_name = 'title'
+  ) then
+    execute $q$update public.fb_projects set name = title where (name is null or name = '') and title is not null$q$;
+  end if;
 end $$;
+
+-- Ensure intentionally nullable columns allow null
+alter table public.fb_shots alter column shoot_day drop not null;
+alter table public.fb_shots alter column duration_min drop not null;
+alter table public.fb_shots alter column buffer_min drop not null;
+alter table public.fb_schedule_blocks alter column duration_min drop not null;
+
+-- Dynamically drop NOT NULL on any legacy/extra columns (e.g. title, user_id, etc.)
+-- so older tables never block inserts or upserts from the current FrameBoard schema
 do $$
+declare
+  rec record;
 begin
-  alter table public.fb_shots alter column user_id drop not null;
-exception when undefined_column then null;
-end $$;
-do $$
-begin
-  alter table public.fb_mood_items alter column user_id drop not null;
-exception when undefined_column then null;
-end $$;
-do $$
-begin
-  alter table public.fb_schedule_blocks alter column user_id drop not null;
-exception when undefined_column then null;
+  for rec in
+    select c.table_name, c.column_name
+    from information_schema.columns c
+    where c.table_schema = 'public'
+      and c.is_nullable = 'NO'
+      and c.is_identity = 'NO'
+      and c.is_generated = 'NEVER'
+      and c.column_name not in ('id', 'project_id')
+      and (
+        (c.table_name = 'fb_projects' and c.column_name not in ('name','aspect_ratio','day_start_time','day_starts','days','script_text','updated_at'))
+        or (c.table_name = 'fb_shots' and c.column_name not in ('scene_num','scene_heading','story_order','label','assigned','title','action','notes','camera','lens','composition','shot_size','angle','movement','fps','cast_list','location','dept_tags','image_url','image_data','shoot_day','plan_order','duration_min','buffer_min','completed','updated_at'))
+        or (c.table_name = 'fb_mood_items' and c.column_name not in ('title','notes','tag','image_url','image_data','x','y','w','h','sort_order','updated_at'))
+        or (c.table_name = 'fb_schedule_blocks' and c.column_name not in ('shoot_day','plan_order','kind','title','location','notes','duration_min','updated_at'))
+      )
+      and not exists (
+        select 1
+        from information_schema.table_constraints tc
+        join information_schema.key_column_usage kcu
+          on tc.constraint_name = kcu.constraint_name
+         and tc.table_schema = kcu.table_schema
+         and tc.table_name = kcu.table_name
+        where tc.constraint_type = 'PRIMARY KEY'
+          and tc.table_schema = 'public'
+          and tc.table_name = c.table_name
+          and kcu.column_name = c.column_name
+      )
+  loop
+    execute format('alter table public.%I alter column %I drop not null', rec.table_name, rec.column_name);
+  end loop;
 end $$;
 
 -- Schema & table grants for key-only access
@@ -928,7 +961,7 @@ notify pgrst, 'reload schema';`;
       planDay: 1,
       rippleMode: true,
       showChecks: false,
-      onsetDay: 'all',
+      onsetScene: 'all',
       onsetView: 'single',
       onsetIndex: 0,
       wakeLockOn: false,
@@ -2489,7 +2522,7 @@ notify pgrst, 'reload schema';`;
     function selectProject(id) {
       state.activeProjectId = id;
       state.planDay = 1;
-      state.onsetDay = 'all';
+      state.onsetScene = 'all';
       state.onsetIndex = 0;
       state.sbSceneFilter = 'all';
       document.getElementById('menu-root').dataset.open = '';
@@ -3746,14 +3779,14 @@ notify pgrst, 'reload schema';`;
        SECTION 13: MODULE 5 — ON SET MODE (SINGLE: CAMERA/LENS/COMPOSITION + ACTION)
        ===================================================================== */
     function getOnSetShots(p) {
-      if (state.onsetDay === 'all') {
-        return [...p.shots].sort((a, b) => {
-          const da = a.shoot_day || 9999, db = b.shoot_day || 9999;
-          return (da - db) || (a.plan_order - b.plan_order) || (a.story_order - b.story_order);
-        });
+      if (state.onsetScene === 'all') {
+        return [...p.shots].sort((a, b) => a.story_order - b.story_order);
       }
-      const d = parseInt(state.onsetDay, 10);
-      return p.shots.filter(s => s.shoot_day === d).sort((a, b) => a.plan_order - b.plan_order);
+      if (state.onsetScene === 'unassigned') {
+        return p.shots.filter(s => s.assigned === false).sort((a, b) => a.story_order - b.story_order);
+      }
+      const sc = parseInt(state.onsetScene, 10);
+      return p.shots.filter(s => s.assigned !== false && s.scene_num === sc).sort((a, b) => a.story_order - b.story_order);
     }
 
     async function toggleWakeLock() {
@@ -3794,6 +3827,8 @@ notify pgrst, 'reload schema';`;
     function renderOnSet() {
       const p = getProj();
       const main = document.getElementById('app-main');
+      const groups = getSceneGroups(p);
+      const hasUnassigned = p.shots.some(s => s.assigned === false);
       const shots = getOnSetShots(p);
       const done = shots.filter(s => s.completed).length;
       if (state.onsetIndex >= shots.length) state.onsetIndex = Math.max(0, shots.length - 1);
@@ -3801,9 +3836,10 @@ notify pgrst, 'reload schema';`;
       const controls = `
         <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div class="flex items-center gap-2">
-            <select class="h-8 px-2.5 rounded-full fb-input text-[12px]" onchange="state.onsetDay=this.value;state.onsetIndex=0;renderOnSet()">
-              <option value="all" ${state.onsetDay==='all'?'selected':''}>All Shots</option>
-              ${Array.from({ length: p.days }, (_, i) => i + 1).map(d => `<option value="${d}" ${String(state.onsetDay)===String(d)?'selected':''}>Day ${d}</option>`).join('')}
+            <select class="h-8 px-2.5 rounded-full fb-input text-[12px] max-w-[240px]" onchange="state.onsetScene=this.value;state.onsetIndex=0;renderOnSet()">
+              <option value="all" ${state.onsetScene==='all'?'selected':''}>All Scenes</option>
+              ${groups.map(g => `<option value="${g.num}" ${String(state.onsetScene)===String(g.num)?'selected':''}>Scene ${g.num}${g.heading ? ' — ' + esc(g.heading) : ''}</option>`).join('')}
+              ${hasUnassigned ? `<option value="unassigned" ${state.onsetScene==='unassigned'?'selected':''}>Unassigned</option>` : ''}
             </select>
             <span class="font-mono text-[12px]" style="color:var(--ink-muted);">${done} / ${shots.length} done</span>
           </div>
