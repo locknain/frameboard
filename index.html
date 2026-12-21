@@ -686,6 +686,29 @@ alter table public.fb_shots alter column duration_min drop not null;
 alter table public.fb_shots alter column buffer_min drop not null;
 alter table public.fb_schedule_blocks alter column duration_min drop not null;
 
+-- Repair any legacy Postgres array columns (e.g. text[]) into text so empty strings "" never fail
+do $$
+declare
+  rec record;
+begin
+  for rec in
+    select c.table_name, c.column_name
+    from information_schema.columns c
+    where c.table_schema = 'public'
+      and c.table_name in ('fb_projects', 'fb_shots', 'fb_mood_items', 'fb_schedule_blocks')
+      and c.data_type = 'ARRAY'
+  loop
+    execute format(
+      'alter table public.%I alter column %I type text using coalesce(array_to_string(%I, '', ''), '''')',
+      rec.table_name, rec.column_name, rec.column_name
+    );
+    execute format(
+      'alter table public.%I alter column %I set default ''''',
+      rec.table_name, rec.column_name
+    );
+  end loop;
+end $$;
+
 -- Dynamically drop NOT NULL on any legacy/extra columns (e.g. title, user_id, etc.)
 -- so older tables never block inserts or upserts from the current FrameBoard schema
 do $$
@@ -830,6 +853,98 @@ notify pgrst, 'reload schema';`;
       { id: 'noir', label: 'B&W Noir', suffix: 'high contrast black and white film noir still, hard key light, deep expressive shadows, classic cinema framing' },
       { id: 'anamorphic', label: 'Anamorphic', suffix: 'widescreen anamorphic cinema frame, subtle horizontal lens flare, rich color grading, atmospheric depth' },
       { id: 'commercial', label: 'Commercial Clean', suffix: 'crisp modern commercial cinematography, controlled studio lighting, clean minimalist art direction, high clarity' }
+    ];
+
+    const COMPOSITION_OPTIONS = [
+      {
+        group: 'Balance, Grids & Placement',
+        items: [
+          'Rule of Thirds',
+          'Centered Composition',
+          'Symmetry',
+          'Asymmetry',
+          'Golden Ratio (Fibonacci Spiral)',
+          'Negative Space',
+          'Fill the Frame',
+          'Headroom & Lead Room (Looking Room)',
+          'Short-Siding'
+        ]
+      },
+      {
+        group: 'Depth & Layering',
+        items: [
+          'Foreground, Midground & Background',
+          'Frame Within a Frame',
+          'Dirty Frame',
+          'Shallow Depth of Field (Bokeh)',
+          'Deep Focus',
+          'Layering / Overlapping'
+        ]
+      },
+      {
+        group: 'Geometry, Lines & Shapes',
+        items: [
+          'Leading Lines',
+          'Converging Lines (One-Point Perspective)',
+          'Diagonal Lines',
+          'S-Curve',
+          'Triangular Composition',
+          'Golden Triangles',
+          'Rule of Odds',
+          'Patterns & Repetition',
+          'Breaking the Pattern'
+        ]
+      },
+      {
+        group: 'Contrast, Color & Visual Hierarchy',
+        items: [
+          'Light vs. Dark (Chiaroscuro / High Contrast)',
+          'Color Contrast',
+          'Silhouette',
+          'Minimalism',
+          'Visual Weight / Balance of Scale',
+          'Juxtaposition'
+        ]
+      }
+    ];
+
+    const ANGLE_OPTIONS = [
+      {
+        group: 'Vertical Angles',
+        items: [
+          'Eye-Level Shot',
+          'Low-Angle Shot',
+          'High-Angle Shot',
+          'Shoulder-Level Shot',
+          'Hip-Level Shot',
+          'Knee-Level Shot',
+          'Ground-Level Shot',
+          'Worm’s-Eye View',
+          'Bird’s-Eye View (Top-Down)'
+        ]
+      },
+      {
+        group: 'Horizontal Angles',
+        items: [
+          'Frontal Angle',
+          'Three-Quarter (3/4) Angle',
+          'Profile Shot',
+          'Rear / Back View'
+        ]
+      },
+      {
+        group: 'Specialized & Relational Angles',
+        items: [
+          'Dutch Angle (Canted / Tilted)',
+          'Over-the-Shoulder (OTS)',
+          'Point-of-View (POV)',
+          'Aerial / Drone Shot',
+          'SnorriCam (Body-Mount)',
+          'Trunk Shot / Inside-Object Angle',
+          'Cowboy Angle',
+          'Mirror / Reflection Angle'
+        ]
+      }
     ];
 
     const puterUI = loadPuterPrefs();
@@ -3314,6 +3429,12 @@ notify pgrst, 'reload schema';`;
       const nextId = idx < ordered.length - 1 ? ordered[idx + 1].id : null;
       const imgSrc = s.image_url || s.image_data || '';
       const f = (label, key, type = 'text') => `<div><label class="text-[10px] font-medium" style="color:var(--ink-muted);">${label}</label><input type="${type}" value="${esc(s[key] ?? '')}" oninput="updateShot('${s.id}','${key}',this.value,'live')" onchange="updateShot('${s.id}','${key}',this.value,'live')" class="w-full mt-1 h-9 px-2.5 rounded-lg fb-input ${type === 'number' ? 'font-mono' : ''}" /></div>`;
+      const fSelect = (label, key, groups) => {
+        const cur = s[key] ?? '';
+        const allItems = groups.flatMap(g => g.items);
+        const hasCustom = cur && !allItems.includes(cur);
+        return `<div><label class="text-[10px] font-medium" style="color:var(--ink-muted);">${label}</label><select onchange="updateShot('${s.id}','${key}',this.value,'live')" class="w-full mt-1 h-9 px-2 rounded-lg fb-input"><option value="" ${cur === '' ? 'selected' : ''}>—</option>${hasCustom ? `<option value="${esc(cur)}" selected>${esc(cur)}</option>` : ''}${groups.map(g => `<optgroup label="${esc(g.group)}">${g.items.map(opt => `<option value="${esc(opt)}" ${cur === opt ? 'selected' : ''}>${esc(opt)}</option>`).join('')}</optgroup>`).join('')}</select></div>`;
+      };
 
       document.getElementById('drawer-root').innerHTML = `
         <div class="drawer-backdrop" onclick="if(event.target===this) closeDrawer()">
@@ -3363,10 +3484,10 @@ notify pgrst, 'reload schema';`;
                 ${f('Camera', 'camera')}
                 ${f('Lens', 'lens')}
               </div>
-              ${f('Composition', 'composition')}
+              ${fSelect('Composition', 'composition', COMPOSITION_OPTIONS)}
               <div class="grid grid-cols-2 gap-2.5">
                 ${f('Shot Size', 'shot_size')}
-                ${f('Angle', 'angle')}
+                ${fSelect('Angle', 'angle', ANGLE_OPTIONS)}
                 ${f('Movement', 'movement')}
                 ${f('FPS', 'fps')}
               </div>
