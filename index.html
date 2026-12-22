@@ -2318,7 +2318,7 @@ notify pgrst, 'reload schema';`;
         if (opts.debouncedUndo) scheduleUndoSnapshot();
         else pushUndoImmediate();
       }
-      supa.hasUnsyncedLocal = true;
+      if (!opts.skipSync) supa.hasUnsyncedLocal = true;
       if (_persistTimer) clearTimeout(_persistTimer);
       _persistTimer = setTimeout(() => {
         idbSet('state', state);
@@ -2902,6 +2902,22 @@ notify pgrst, 'reload schema';`;
 
         // 6. Commit merged state only if no fresh local edits arrived mid-flight
         if (!supa.hasUnsyncedLocal) {
+          const activeEl = document.activeElement;
+          const editingField = activeEl && /^(input|textarea|select)$/i.test(activeEl.tagName);
+          const editingDrawer = !!(
+            ui.inspectorShotId &&
+            (ui.openCombos.size > 0 || (editingField && activeEl.closest && activeEl.closest('#drawerRoot')))
+          );
+          // Keep the currently edited shot object intact so the drawer never mutates a detached copy
+          if (editingDrawer) {
+            const localOpenShot = state.shots.find(x => x.id === ui.inspectorShotId);
+            if (localOpenShot) {
+              const idx = mergedByKey.shots.findIndex(x => x.id === ui.inspectorShotId);
+              if (idx >= 0) mergedByKey.shots[idx] = localOpenShot;
+              else mergedByKey.shots.push(localOpenShot);
+            }
+          }
+
           state.projects = mergedByKey.projects;
           state.shots = mergedByKey.shots;
           state.moodItems = mergedByKey.moodItems;
@@ -2920,10 +2936,14 @@ notify pgrst, 'reload schema';`;
               state.activeProjectId = state.projects[0].id;
             }
             idbSet('state', state);
-            const activeEl = document.activeElement;
-            const editingField = activeEl && /^(input|textarea|select)$/i.test(activeEl.tagName);
-            if (!editingField) {
-              renderAll({ preserveDrawer: true });
+            if (!editingField && ui.openCombos.size === 0) {
+              const drawerBody = document.querySelector('#drawerRoot .drawer-body');
+              const prevDrawerScroll = drawerBody ? drawerBody.scrollTop : 0;
+              renderAll({ preserveDrawer: editingDrawer });
+              if (!editingDrawer && ui.inspectorShotId) {
+                const nextBody = document.querySelector('#drawerRoot .drawer-body');
+                if (nextBody) nextBody.scrollTop = prevDrawerScroll;
+              }
             } else {
               renderHeaderAndNav();
             }
@@ -4247,7 +4267,7 @@ notify pgrst, 'reload schema';`;
         state.scheduleBlocks = state.scheduleBlocks.filter(b => b.project_id !== existing.id);
         state.projects = state.projects.filter(p => p.id !== existing.id);
         state.activeProjectId = state.projects[0]?.id || null;
-        if (ui.inspectorShotId && !state.shots.find(s => s.id === ui.inspectorShotId)) closeInspector();
+        if (ui.inspectorShotId && !state.shots.find(s => s.id === ui.inspectorShotId)) closeInspector({ skipFlush: true, skipRefresh: true });
         commit({ immediateSave: true });
         closeModal();
         renderAll();
@@ -4349,148 +4369,308 @@ notify pgrst, 'reload schema';`;
         </div>`;
     }
 
+    function getLiveShot(shotId) {
+      return state.shots.find(x => x.id === shotId) || null;
+    }
+
+    function parseShotFieldValue(field, rawVal) {
+      if (field === 'scene_num') return Math.max(1, parseInt(rawVal, 10) || 1);
+      if (field === 'assigned') return rawVal === 'true';
+      if (field === 'shoot_day' || field === 'duration_min' || field === 'buffer_min') {
+        if (rawVal === '' || rawVal === null || rawVal === undefined) return null;
+        const n = parseInt(rawVal, 10);
+        return Number.isFinite(n) ? n : null;
+      }
+      return rawVal;
+    }
+
+    /**
+     * Flushes current drawer input values onto the live shot inside state.shots
+     * and persists immediately if anything changed or a debounced save is pending.
+     */
+    function flushInspectorToState(shotId) {
+      const cur = getLiveShot(shotId);
+      if (!cur) return false;
+      const drawer = document.getElementById('drawerRoot');
+      if (!drawer) return false;
+      let changed = false;
+      drawer.querySelectorAll('[data-shot-field]').forEach(el => {
+        const field = el.dataset.shotField;
+        const nextVal = parseShotFieldValue(field, el.value);
+        const prevVal = field === 'assigned'
+          ? cur.assigned !== false
+          : ((field === 'shoot_day' || field === 'duration_min' || field === 'buffer_min')
+            ? toNullableInt(cur[field])
+            : (field === 'scene_num' ? Math.max(1, toIntVal(cur[field], 1)) : String(cur[field] ?? '')));
+        if (prevVal !== nextVal) {
+          cur[field] = nextVal;
+          changed = true;
+        }
+      });
+      if (changed) cur.updated_at = nowIso();
+      if (changed || _persistTimer) {
+        if (_persistTimer) { clearTimeout(_persistTimer); _persistTimer = null; }
+        commit({ immediateSave: true });
+      }
+      return changed;
+    }
+
+    function bindMultiSelect(field, label, groups, shotId) {
+      const container = document.getElementById(`multi_${field}`);
+      if (!container) return;
+
+      const syncSummaryAndChips = (selected) => {
+        const summaryEl = container.querySelector(`[data-combo-summary="${field}"]`);
+        if (summaryEl) summaryEl.innerHTML = comboTriggerInnerHtml(selected, label);
+        const chipsEl = container.querySelector(`[data-combo-chips="${field}"]`);
+        if (chipsEl) {
+          chipsEl.innerHTML = comboChipsInnerHtml(field, selected);
+          chipsEl.classList.toggle('hidden', selected.length === 0);
+          bindChipRemovers();
+        }
+      };
+
+      const syncOptionRowStates = (selected) => {
+        const selSet = new Set(selected);
+        container.querySelectorAll(`[data-combo-opt="${field}"]`).forEach(btn => {
+          const on = selSet.has(btn.dataset.optVal);
+          btn.classList.toggle('selected', on);
+          btn.setAttribute('aria-selected', on ? 'true' : 'false');
+          const chk = btn.querySelector('.combo-check');
+          if (chk) chk.innerHTML = on ? icon('check', 11) : '';
+        });
+      };
+
+      const bindChipRemovers = () => {
+        container.querySelectorAll(`[data-multi-remove="${field}"]`).forEach(btn => {
+          btn.addEventListener('click', () => {
+            const curShot = getLiveShot(shotId);
+            if (!curShot) return;
+            const val = btn.dataset.multiVal;
+            const cur = parseComboValues(curShot[field]).filter(v => v !== val);
+            curShot[field] = joinComboValues(cur);
+            curShot.updated_at = nowIso();
+            commit({ immediateSave: true });
+            syncSummaryAndChips(cur);
+            syncOptionRowStates(cur);
+            refreshShotCardLive(shotId);
+            updateSuggestedPromptLive(curShot, activeProject());
+          });
+        });
+      };
+
+      const bindOptions = () => {
+        container.querySelectorAll(`[data-combo-opt="${field}"]`).forEach(btn => {
+          btn.addEventListener('click', () => {
+            const curShot = getLiveShot(shotId);
+            if (!curShot) return;
+            const picked = btn.dataset.optVal;
+            const cur = parseComboValues(curShot[field]);
+            const idx = cur.indexOf(picked);
+            if (idx >= 0) cur.splice(idx, 1);
+            else cur.push(picked);
+            curShot[field] = joinComboValues(cur);
+            curShot.updated_at = nowIso();
+            commit({ immediateSave: true });
+            // Update in place so the dropdown stays open with zero scroll jump
+            syncOptionRowStates(cur);
+            syncSummaryAndChips(cur);
+            refreshShotCardLive(shotId);
+            updateSuggestedPromptLive(curShot, activeProject());
+          });
+        });
+      };
+
+      const rerenderContainer = () => {
+        const curShot = getLiveShot(shotId);
+        if (!curShot) return;
+        container.innerHTML = renderMultiSelectHtml(field, label, groups, curShot[field]);
+        bindMultiSelect(field, label, groups, shotId);
+      };
+
+      container.querySelector(`[data-combo-toggle="${field}"]`)?.addEventListener('click', () => {
+        if (ui.openCombos.has(field)) {
+          ui.openCombos.delete(field);
+          delete ui.comboSearch[field];
+        } else {
+          ui.openCombos.add(field);
+        }
+        rerenderContainer();
+      });
+
+      container.querySelector(`[data-combo-done="${field}"]`)?.addEventListener('click', () => {
+        ui.openCombos.delete(field);
+        delete ui.comboSearch[field];
+        rerenderContainer();
+      });
+
+      container.querySelector(`[data-combo-search="${field}"]`)?.addEventListener('input', e => {
+        ui.comboSearch[field] = e.target.value;
+        const listEl = container.querySelector(`[data-combo-list="${field}"]`);
+        const curShot = getLiveShot(shotId);
+        if (listEl && curShot) {
+          listEl.innerHTML = comboListInnerHtml(field, groups, parseComboValues(curShot[field]), ui.comboSearch[field]);
+          bindOptions();
+        }
+      });
+
+      bindChipRemovers();
+      bindOptions();
+    }
+
+    function closeInspector(opts = {}) {
+      const closedShotId = ui.inspectorShotId;
+      if (!opts.skipFlush && closedShotId) {
+        flushInspectorToState(closedShotId);
+      }
+      ui.inspectorShotId = null;
+      ui.openCombos.clear();
+      ui.comboSearch = {};
+      document.getElementById('drawerRoot').innerHTML = '';
+      if (!opts.skipRefresh && closedShotId) {
+        refreshShotCardLive(closedShotId);
+      }
+    }
+
+    /**
+     * Groups shots into ordered scene buckets with unassigned shots placed last.
+     */
     function getSceneGroups(shots) {
-      const assigned = shots.filter(s => s.assigned !== false);
-      const unassigned = shots.filter(s => s.assigned === false);
       const map = new Map();
-      for (const s of assigned) {
-        const key = Number(s.scene_num) || 1;
-        if (!map.has(key)) map.set(key, { key, heading: s.scene_heading || '', shots: [] });
+      const unassigned = [];
+      for (const s of shots) {
+        if (s.assigned === false) {
+          unassigned.push(s);
+          continue;
+        }
+        const num = Number(s.scene_num) || 1;
+        const key = String(num);
+        if (!map.has(key)) map.set(key, { key, num, heading: '', shots: [] });
         const g = map.get(key);
         if (!g.heading && s.scene_heading) g.heading = s.scene_heading;
         g.shots.push(s);
       }
-      const groups = [...map.values()].sort((a, b) => a.key - b.key);
-      for (const g of groups) g.shots.sort((a, b) => (a.story_order || 0) - (b.story_order || 0));
-      if (unassigned.length) groups.push({ key: 'unassigned', heading: 'Unassigned', shots: unassigned });
+      const groups = Array.from(map.values())
+        .sort((a, b) => a.num - b.num)
+        .map(g => ({
+          key: g.key,
+          heading: g.heading,
+          shots: g.shots.sort((a, b) => (a.story_order || 0) - (b.story_order || 0))
+        }));
+      if (unassigned.length) {
+        groups.push({
+          key: 'unassigned',
+          heading: 'Unassigned Shots',
+          shots: unassigned.sort((a, b) => (a.story_order || 0) - (b.story_order || 0))
+        });
+      }
       return groups;
     }
 
-    function shotCardHtml(s, aspect) {
-      const imgSrc = s.image_url || s.image_data || '';
-      const specs = [
-        s.shot_size,
-        s.angle,
-        s.composition,
-        s.movement,
-        s.camera,
-        s.lens,
-        s.fps ? `${s.fps} fps` : ''
-      ].filter(Boolean);
-
-      return `
-        <article class="shot-card ${s.completed ? 'done' : ''}" data-sb-card="${esc(s.id)}" draggable="true">
-          <div class="shot-frame" style="aspect-ratio:${aspectToCss(aspect)};">
-            ${imgSrc
-              ? `<img src="${imgSrc}" alt="${esc(s.label || s.title || 'Shot frame')}" loading="lazy" />`
-              : `<div class="frame-empty-actions">
-                  <button class="btn btn-sm" type="button" data-shot-upload="${esc(s.id)}">${icon('upload', 13)} Upload</button>
-                  <button class="btn btn-sm btn-primary" type="button" data-shot-ai="${esc(s.id)}">${icon('sparkles', 13)} AI</button>
-                 </div>`}
-            <div class="frame-overlay-top">
-              ${s.label ? `<span class="frame-label">${esc(s.label)}</span>` : `<span></span>`}
-              ${s.completed ? `<span class="badge badge-ok">${icon('check', 11)} Done</span>` : (s.shoot_day ? `<span class="badge badge-blue">Day ${esc(s.shoot_day)}</span>` : '')}
-            </div>
-            ${imgSrc ? `
-              <div class="frame-hover-actions">
-                <button class="frame-mini-btn" type="button" data-shot-upload="${esc(s.id)}" title="Upload Photo">${icon('upload', 11)} Upload</button>
-                <button class="frame-mini-btn" type="button" data-shot-ai="${esc(s.id)}" title="AI Generate">${icon('sparkles', 11)} AI</button>
-              </div>` : ''}
-          </div>
-          ${ui.sbView !== 'film' ? `
-            <div class="shot-body">
-              ${s.title ? `<div class="shot-title">${esc(s.title)}</div>` : ''}
-              ${s.action
-                ? `<div class="shot-action">${esc(s.action)}</div>`
-                : (!s.title ? `<div class="shot-action shot-action-empty">Click to add shot details...</div>` : '')}
-              ${specs.length ? `<div class="shot-tags">${specs.map(x => `<span class="badge" title="${esc(x)}">${esc(x)}</span>`).join('')}</div>` : ''}
-            </div>` : (s.action ? `<div class="shot-body" style="padding:8px 10px;min-height:0;"><div class="shot-action" style="min-height:0;-webkit-line-clamp:2;">${esc(s.action)}</div></div>` : '')}
-        </article>`;
-    }
-
-    function renderStoryboard() {
-      const root = document.getElementById('viewRoot');
-      const p = activeProject();
-      if (!p) { root.innerHTML = renderNoProject('Storyboard'); return; }
-
-      const allShots = projectShots(p.id);
-      const groups = getSceneGroups(allShots);
-      const q = ui.sbSearch.trim().toLowerCase();
-
-      const filteredGroups = groups
-        .filter(g => ui.sbSceneFilter === 'all' || String(g.key) === String(ui.sbSceneFilter))
-        .map(g => ({
-          ...g,
-          shots: !q ? g.shots : g.shots.filter(s =>
-            [s.label, s.title, s.action, s.notes, s.camera, s.lens, s.composition, s.angle, s.movement, s.location, s.cast_list]
-              .some(v => String(v || '').toLowerCase().includes(q))
-          )
-        }))
-        .filter(g => g.shots.length > 0 || (ui.sbSceneFilter !== 'all' && !q));
-
-      root.innerHTML = `
-        <div class="view-bar">
-          <div class="view-bar-left">
-            <h1 class="view-title">Storyboard</h1>
-            <span class="badge">${allShots.length} shot${allShots.length === 1 ? '' : 's'}</span>
-            <select class="select-inline" id="sbSceneFilter" aria-label="Filter by scene">
-              <option value="all" ${ui.sbSceneFilter === 'all' ? 'selected' : ''}>All Scenes</option>
-              ${groups.map(g => `<option value="${esc(g.key)}" ${String(ui.sbSceneFilter) === String(g.key) ? 'selected' : ''}>${g.key === 'unassigned' ? 'Unassigned' : `Scene ${g.key}${g.heading ? ` — ${esc(g.heading)}` : ''}`}</option>`).join('')}
-            </select>
-            <input class="input" id="sbSearch" style="width:170px;height:34px;padding:0 10px;" placeholder="Search shots..." value="${esc(ui.sbSearch)}" />
-          </div>
-          <div class="view-bar-right">
-            <div class="seg">
-              <button data-sb-view="grid" class="${ui.sbView === 'grid' ? 'active' : ''}">Grid</button>
-              <button data-sb-view="film" class="${ui.sbView === 'film' ? 'active' : ''}">Film</button>
-            </div>
-            <button class="btn" id="btnSbPdf">${icon('printer', 14)} PDF</button>
-            <button class="btn btn-primary" id="btnAddShot">${icon('plus', 14)} Add Shot</button>
-          </div>
-        </div>
-
-        ${!allShots.length ? `
+    /**
+     * Renders grouped Storyboard scene sections in either Grid or compact Film strip mode.
+     */
+    function renderStoryboardSectionsHtml(p, sections, totalCount = 0) {
+      if (!sections.length) {
+        const noShots = totalCount === 0;
+        return `
           <div class="empty-state">
             <div class="empty-icon">${icon('layoutGrid', 22)}</div>
-            <h3>Start Your Storyboard</h3>
-            <p>Add your first Shot Card to upload or AI-generate a frame and define angle, composition, and movement.</p>
-            <button class="btn btn-primary" id="btnAddShotEmpty">${icon('plus', 14)} Add First Shot</button>
-          </div>`
-        : (!filteredGroups.length ? `<div class="empty-state"><p style="margin:0;">No shots match your filter.</p></div>`
-        : filteredGroups.map(g => `
-          <section class="scene-section">
-            <div class="scene-hdr">
-              <div class="scene-hdr-left">
-                <span class="scene-badge">${g.key === 'unassigned' ? 'UNASSIGNED' : `SC ${esc(g.key)}`}</span>
-                <span class="scene-heading-text">${esc(g.heading || (g.key === 'unassigned' ? 'Unassigned Shots' : `Scene ${g.key}`))}</span>
-                <span class="badge">${g.shots.length}</span>
-              </div>
-              ${g.key !== 'unassigned' ? `<button class="btn btn-sm" data-add-in-scene="${esc(g.key)}" data-scene-heading="${esc(g.heading)}">${icon('plus', 12)} Shot</button>` : ''}
-            </div>
-            <div class="shot-grid ${ui.sbView === 'film' ? 'film-strip' : ''}">
-              ${g.shots.map(s => shotCardHtml(s, p.aspect_ratio)).join('')}
-            </div>
-          </section>`).join(''))}
-      `;
+            <h3>${noShots ? 'No Shots Yet' : 'No Matching Shots'}</h3>
+            <p>${noShots
+              ? 'Add your first shot card or parse scenes from Script Studio to start building your storyboard.'
+              : 'Try a different scene filter or search query, or add a new shot card.'}</p>
+            <button class="btn btn-primary" id="btnSbAddEmpty" type="button">${icon('plus', 14)} ${noShots ? 'Add First Shot' : 'Add Shot'}</button>
+          </div>`;
+      }
 
-      document.getElementById('sbSceneFilter')?.addEventListener('change', e => { ui.sbSceneFilter = e.target.value; renderStoryboard(); });
-      document.getElementById('sbSearch')?.addEventListener('input', e => {
-        const val = e.target.value;
-        const pos = e.target.selectionStart;
-        ui.sbSearch = val;
-        renderStoryboard();
-        const el = document.getElementById('sbSearch');
-        if (el) { el.focus(); el.setSelectionRange(pos, pos); }
+      const arCss = aspectToCss(p.aspect_ratio);
+      const isFilm = ui.sbView === 'film';
+
+      return sections.map(sec => `
+        <section class="scene-section">
+          <div class="scene-hdr">
+            <div class="scene-hdr-left">
+              <span class="scene-badge">${sec.key === 'unassigned' ? 'UNASSIGNED' : `SC ${esc(sec.key)}`}</span>
+              <span class="scene-heading-text">${esc(sec.heading || (sec.key === 'unassigned' ? 'Unassigned Shots' : `Scene ${sec.key}`))}</span>
+              <span class="badge">${sec.shots.length}</span>
+            </div>
+            ${sec.key !== 'unassigned'
+              ? `<button class="btn btn-sm btn-ghost" type="button" data-add-scene="${esc(sec.key)}" data-add-heading="${esc(sec.heading || '')}">${icon('plus', 13)} Shot</button>`
+              : ''}
+          </div>
+          <div class="shot-grid ${isFilm ? 'film-strip' : ''}">
+            ${sec.shots.map(s => {
+              const imgSrc = s.image_url || s.image_data || '';
+              const actionText = (s.action || '').trim();
+              const tags = [
+                s.shot_size ? `<span class="badge badge-amber">${esc(s.shot_size)}</span>` : '',
+                s.angle ? `<span class="badge">${esc(s.angle)}</span>` : '',
+                s.composition ? `<span class="badge">${esc(s.composition)}</span>` : '',
+                s.movement ? `<span class="badge">${esc(s.movement)}</span>` : '',
+                s.camera ? `<span class="badge">${esc(s.camera)}</span>` : '',
+                s.lens ? `<span class="badge">${esc(s.lens)}</span>` : '',
+                s.fps ? `<span class="badge mono">${esc(s.fps)} fps</span>` : '',
+                s.location ? `<span class="badge">${esc(s.location)}</span>` : '',
+                s.cast_list ? `<span class="badge">${esc(s.cast_list)}</span>` : ''
+              ].filter(Boolean);
+
+              return `
+                <article class="shot-card ${s.completed ? 'done' : ''}" data-shot-id="${esc(s.id)}" draggable="true">
+                  <div class="shot-frame" style="aspect-ratio:${arCss};">
+                    ${imgSrc
+                      ? `<img src="${imgSrc}" alt="${esc(s.label || s.title || 'Shot frame')}" loading="lazy" />`
+                      : `<div class="frame-empty-actions">
+                          <button class="btn btn-sm" type="button" data-sb-up="${esc(s.id)}">${icon('upload', 12)} Upload</button>
+                          <button class="btn btn-sm btn-primary" type="button" data-sb-ai="${esc(s.id)}">${icon('sparkles', 12)} AI</button>
+                        </div>`}
+                    <div class="frame-overlay-top">
+                      <span class="frame-label">${esc(s.label || `SC ${s.scene_num}`)}</span>
+                      ${s.completed ? `<span class="badge badge-ok" style="padding:1px 6px;font-size:10px;">${icon('check', 10)} Done</span>` : ''}
+                    </div>
+                    ${imgSrc ? `
+                      <div class="frame-hover-actions">
+                        <button class="frame-mini-btn" type="button" data-sb-up="${esc(s.id)}" title="Upload Photo">${icon('upload', 11)}</button>
+                        <button class="frame-mini-btn" type="button" data-sb-ai="${esc(s.id)}" title="AI Generate">${icon('sparkles', 11)}</button>
+                      </div>` : ''}
+                  </div>
+                  <div class="shot-body">
+                    ${!isFilm && s.title ? `<div class="shot-title">${esc(s.title)}</div>` : ''}
+                    <div class="shot-action ${actionText ? '' : 'shot-action-empty'}">${actionText ? esc(actionText) : 'No action description yet.'}</div>
+                    ${!isFilm && tags.length ? `<div class="shot-tags">${tags.join('')}</div>` : ''}
+                  </div>
+                </article>`;
+            }).join('')}
+          </div>
+        </section>`).join('');
+    }
+
+    function getFilteredStoryboardSections(allShots) {
+      const q = (ui.sbSearch || '').trim().toLowerCase();
+      const filtered = allShots.filter(s => {
+        if (ui.sbSceneFilter === 'unassigned' && s.assigned !== false) return false;
+        if (ui.sbSceneFilter !== 'all' && ui.sbSceneFilter !== 'unassigned') {
+          if (s.assigned === false || String(s.scene_num) !== String(ui.sbSceneFilter)) return false;
+        }
+        if (!q) return true;
+        const hay = [
+          s.label, s.scene_heading, s.title, s.action, s.notes,
+          s.camera, s.lens, s.shot_size, s.angle, s.composition,
+          s.movement, s.location, s.cast_list
+        ].join(' ').toLowerCase();
+        return hay.includes(q);
       });
-      document.querySelectorAll('[data-sb-view]').forEach(btn => {
-        btn.addEventListener('click', () => { ui.sbView = btn.dataset.sbView; renderStoryboard(); });
-      });
-      document.getElementById('btnSbPdf')?.addEventListener('click', printStoryboard);
-      document.getElementById('btnAddShot')?.addEventListener('click', () => quickAddShot());
-      document.getElementById('btnAddShotEmpty')?.addEventListener('click', () => quickAddShot());
-      document.querySelectorAll('[data-add-in-scene]').forEach(btn => {
+      return getSceneGroups(filtered);
+    }
+
+    function bindStoryboardCardEvents(p) {
+      document.getElementById('btnSbAddEmpty')?.addEventListener('click', quickAddShot);
+
+      document.querySelectorAll('[data-add-scene]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const s = blankShot(p.id, Number(btn.dataset.addInScene), btn.dataset.sceneHeading || '');
+          const sceneNum = Number(btn.dataset.addScene) || 1;
+          const heading = btn.dataset.addHeading || '';
+          const s = blankShot(p.id, sceneNum, heading);
           state.shots.push(s);
           commit({ immediateSave: true });
           renderStoryboard();
@@ -4498,26 +4678,34 @@ notify pgrst, 'reload schema';`;
         });
       });
 
-      document.querySelectorAll('[data-shot-upload]').forEach(btn => {
+      document.querySelectorAll('[data-sb-up]').forEach(btn => {
         btn.addEventListener('click', e => {
           e.stopPropagation();
-          const id = btn.dataset.shotUpload;
-          triggerImageUpload(dataUrl => applyImageToTarget('shot', id, dataUrl));
+          const id = btn.dataset.sbUp;
+          triggerImageUpload(d => applyImageToTarget('shot', id, d));
         });
       });
-      document.querySelectorAll('[data-shot-ai]').forEach(btn => {
+
+      document.querySelectorAll('[data-sb-ai]').forEach(btn => {
         btn.addEventListener('click', e => {
           e.stopPropagation();
-          openComfyModal('shot', btn.dataset.shotAi);
+          openComfyModal('shot', btn.dataset.sbAi);
         });
       });
-      document.querySelectorAll('[data-sb-card]').forEach(card => {
-        const id = card.dataset.sbCard;
-        card.addEventListener('click', () => openInspector(id));
+
+      document.querySelectorAll('.shot-card[data-shot-id]').forEach(card => {
+        const id = card.dataset.shotId;
+        card.addEventListener('click', e => {
+          if (e.target.closest('button')) return;
+          openInspector(id);
+        });
         card.addEventListener('dragstart', e => {
           ui.dragShotId = id;
           card.classList.add('dragging');
-          e.dataTransfer.effectAllowed = 'move';
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', id); } catch (_) {}
+          }
         });
         card.addEventListener('dragend', () => {
           ui.dragShotId = null;
@@ -4537,6 +4725,68 @@ notify pgrst, 'reload schema';`;
           reorderShotDrop(ui.dragShotId, id);
         });
       });
+    }
+
+    /**
+     * Renders the Storyboard module toolbar, filters, and grouped shot cards.
+     */
+    function renderStoryboard() {
+      const root = document.getElementById('viewRoot');
+      const p = activeProject();
+      if (!p) { root.innerHTML = renderNoProject('Storyboard'); return; }
+
+      const allShots = projectShots(p.id);
+      const allGroups = getSceneGroups(allShots);
+      if (ui.sbSceneFilter !== 'all' && !allGroups.some(g => String(g.key) === String(ui.sbSceneFilter))) {
+        ui.sbSceneFilter = 'all';
+      }
+      const sections = getFilteredStoryboardSections(allShots);
+
+      root.innerHTML = `
+        <div class="view-bar">
+          <div class="view-bar-left">
+            <h1 class="view-title">Storyboard</h1>
+            <span class="badge">${allShots.length}</span>
+            <select class="select-inline" id="sbSceneFilter" aria-label="Filter by scene">
+              <option value="all" ${ui.sbSceneFilter === 'all' ? 'selected' : ''}>All Scenes</option>
+              ${allGroups.map(g => `<option value="${esc(g.key)}" ${String(ui.sbSceneFilter) === String(g.key) ? 'selected' : ''}>${g.key === 'unassigned' ? 'Unassigned' : `Scene ${g.key}${g.heading ? ` — ${esc(g.heading)}` : ''}`}</option>`).join('')}
+            </select>
+            <input class="input" id="sbSearch" type="search" value="${esc(ui.sbSearch)}" placeholder="Search shots..." style="width:190px;height:34px;padding:0 10px;font-size:12.5px;" />
+          </div>
+          <div class="view-bar-right">
+            <div class="seg">
+              <button type="button" data-sbv="grid" class="${ui.sbView === 'grid' ? 'active' : ''}">Grid</button>
+              <button type="button" data-sbv="film" class="${ui.sbView === 'film' ? 'active' : ''}">Film</button>
+            </div>
+            <button class="btn" id="btnSbPdf" type="button">${icon('printer', 14)} PDF</button>
+            <button class="btn btn-primary" id="btnSbAdd" type="button">${icon('plus', 14)} Add Shot</button>
+          </div>
+        </div>
+        <div id="sbSections">${renderStoryboardSectionsHtml(p, sections, allShots.length)}</div>`;
+
+      document.getElementById('sbSceneFilter')?.addEventListener('change', e => {
+        ui.sbSceneFilter = e.target.value;
+        renderStoryboard();
+      });
+      document.getElementById('sbSearch')?.addEventListener('input', e => {
+        ui.sbSearch = e.target.value;
+        const host = document.getElementById('sbSections');
+        if (host) {
+          const curShots = projectShots(p.id);
+          host.innerHTML = renderStoryboardSectionsHtml(p, getFilteredStoryboardSections(curShots), curShots.length);
+          bindStoryboardCardEvents(p);
+        }
+      });
+      document.querySelectorAll('[data-sbv]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          ui.sbView = btn.dataset.sbv;
+          renderStoryboard();
+        });
+      });
+      document.getElementById('btnSbPdf')?.addEventListener('click', printStoryboard);
+      document.getElementById('btnSbAdd')?.addEventListener('click', quickAddShot);
+
+      bindStoryboardCardEvents(p);
     }
 
     function reorderShotDrop(dragId, targetId) {
@@ -4671,113 +4921,10 @@ notify pgrst, 'reload schema';`;
         </div>`;
     }
 
-    function bindMultiSelect(field, label, groups, shotObj, shotId) {
-      const container = document.getElementById(`multi_${field}`);
-      if (!container) return;
-
-      const syncSummaryAndChips = (selected) => {
-        const summaryEl = container.querySelector(`[data-combo-summary="${field}"]`);
-        if (summaryEl) summaryEl.innerHTML = comboTriggerInnerHtml(selected, label);
-        const chipsEl = container.querySelector(`[data-combo-chips="${field}"]`);
-        if (chipsEl) {
-          chipsEl.innerHTML = comboChipsInnerHtml(field, selected);
-          chipsEl.classList.toggle('hidden', selected.length === 0);
-          bindChipRemovers();
-        }
-      };
-
-      const syncOptionRowStates = (selected) => {
-        const selSet = new Set(selected);
-        container.querySelectorAll(`[data-combo-opt="${field}"]`).forEach(btn => {
-          const on = selSet.has(btn.dataset.optVal);
-          btn.classList.toggle('selected', on);
-          btn.setAttribute('aria-selected', on ? 'true' : 'false');
-          const chk = btn.querySelector('.combo-check');
-          if (chk) chk.innerHTML = on ? icon('check', 11) : '';
-        });
-      };
-
-      const bindChipRemovers = () => {
-        container.querySelectorAll(`[data-multi-remove="${field}"]`).forEach(btn => {
-          btn.addEventListener('click', () => {
-            const val = btn.dataset.multiVal;
-            const cur = parseComboValues(shotObj[field]).filter(v => v !== val);
-            shotObj[field] = joinComboValues(cur);
-            shotObj.updated_at = nowIso();
-            commit({ immediateSave: true });
-            syncSummaryAndChips(cur);
-            syncOptionRowStates(cur);
-            refreshShotCardLive(shotId);
-            updateSuggestedPromptLive(shotObj, activeProject());
-          });
-        });
-      };
-
-      const bindOptions = () => {
-        container.querySelectorAll(`[data-combo-opt="${field}"]`).forEach(btn => {
-          btn.addEventListener('click', () => {
-            const picked = btn.dataset.optVal;
-            const cur = parseComboValues(shotObj[field]);
-            const idx = cur.indexOf(picked);
-            if (idx >= 0) cur.splice(idx, 1);
-            else cur.push(picked);
-            shotObj[field] = joinComboValues(cur);
-            shotObj.updated_at = nowIso();
-            commit({ immediateSave: true });
-            // Update in place so the dropdown stays open with zero scroll jump
-            syncOptionRowStates(cur);
-            syncSummaryAndChips(cur);
-            refreshShotCardLive(shotId);
-            updateSuggestedPromptLive(shotObj, activeProject());
-          });
-        });
-      };
-
-      const rerenderContainer = () => {
-        container.innerHTML = renderMultiSelectHtml(field, label, groups, shotObj[field]);
-        bindMultiSelect(field, label, groups, shotObj, shotId);
-      };
-
-      container.querySelector(`[data-combo-toggle="${field}"]`)?.addEventListener('click', () => {
-        if (ui.openCombos.has(field)) {
-          ui.openCombos.delete(field);
-          delete ui.comboSearch[field];
-        } else {
-          ui.openCombos.add(field);
-        }
-        rerenderContainer();
-      });
-
-      container.querySelector(`[data-combo-done="${field}"]`)?.addEventListener('click', () => {
-        ui.openCombos.delete(field);
-        delete ui.comboSearch[field];
-        rerenderContainer();
-      });
-
-      container.querySelector(`[data-combo-search="${field}"]`)?.addEventListener('input', e => {
-        ui.comboSearch[field] = e.target.value;
-        const listEl = container.querySelector(`[data-combo-list="${field}"]`);
-        if (listEl) {
-          listEl.innerHTML = comboListInnerHtml(field, groups, parseComboValues(shotObj[field]), ui.comboSearch[field]);
-          bindOptions();
-        }
-      });
-
-      bindChipRemovers();
-      bindOptions();
-    }
-
-    function closeInspector() {
-      ui.inspectorShotId = null;
-      ui.openCombos.clear();
-      ui.comboSearch = {};
-      document.getElementById('drawerRoot').innerHTML = '';
-    }
-
     function openInspector(shotId) {
-      const s = state.shots.find(x => x.id === shotId);
+      const s = getLiveShot(shotId);
       const p = activeProject();
-      if (!s || !p) { closeInspector(); return; }
+      if (!s || !p) { closeInspector({ skipFlush: true, skipRefresh: true }); return; }
       if (ui.inspectorShotId !== shotId) {
         ui.openCombos.clear();
         ui.comboSearch = {};
@@ -4935,14 +5082,14 @@ notify pgrst, 'reload schema';`;
             </div>
           </div>
         </aside>`;
-
-      document.getElementById('drawerBackdrop').addEventListener('click', closeInspector);
-      document.getElementById('insClose').addEventListener('click', closeInspector);
-      document.getElementById('insDoneBtn').addEventListener('click', closeInspector);
+      document.getElementById('drawerBackdrop').addEventListener('click', () => closeInspector());
+      document.getElementById('insClose').addEventListener('click', () => closeInspector());
+      document.getElementById('insDoneBtn').addEventListener('click', () => closeInspector());
       // Copy suggested external storyboard prompt with Clipboard API + selection fallback
       const copyPromptBtn = document.getElementById('insCopyPrompt');
       copyPromptBtn?.addEventListener('click', async () => {
-        const promptText = buildSuggestedStoryboardPrompt(s, p);
+        const cur = getLiveShot(shotId);
+        const promptText = buildSuggestedStoryboardPrompt(cur, activeProject());
         if (!promptText) return;
         let copied = false;
         try {
@@ -4978,31 +5125,39 @@ notify pgrst, 'reload schema';`;
       document.getElementById('insAI').addEventListener('click', () => openComfyModal('shot', shotId));
       document.getElementById('insSketch').addEventListener('click', () => openSketchModal('shot', shotId));
       document.getElementById('insUndoFrame')?.addEventListener('click', () => {
+        const cur = getLiveShot(shotId);
         const prev = ui.frameUndo[`shot:${shotId}`];
-        if (!prev) return;
-        s.image_url = prev.image_url || '';
-        s.image_data = prev.image_data || '';
-        s.updated_at = nowIso();
+        if (!cur || !prev) return;
+        cur.image_url = prev.image_url || '';
+        cur.image_data = prev.image_data || '';
+        cur.updated_at = nowIso();
         delete ui.frameUndo[`shot:${shotId}`];
         commit({ immediateSave: true });
         refreshShotCardLive(shotId);
         openInspector(shotId);
       });
       document.getElementById('insClearImg')?.addEventListener('click', () => {
-        ui.frameUndo[`shot:${shotId}`] = { image_url: s.image_url, image_data: s.image_data };
-        s.image_url = ''; s.image_data = ''; s.updated_at = nowIso();
+        const cur = getLiveShot(shotId);
+        if (!cur) return;
+        ui.frameUndo[`shot:${shotId}`] = { image_url: cur.image_url, image_data: cur.image_data };
+        cur.image_url = ''; cur.image_data = ''; cur.updated_at = nowIso();
         commit({ immediateSave: true });
         refreshShotCardLive(shotId);
         openInspector(shotId);
       });
       document.getElementById('insComplete').addEventListener('click', () => {
-        s.completed = !s.completed; s.updated_at = nowIso();
+        const cur = getLiveShot(shotId);
+        if (!cur) return;
+        cur.completed = !cur.completed; cur.updated_at = nowIso();
         commit({ immediateSave: true });
         refreshShotCardLive(shotId);
         openInspector(shotId);
       });
       document.getElementById('insDup').addEventListener('click', () => {
-        const copy = Object.assign({}, s, { id: genId(), label: s.label ? `${s.label}*` : '', story_order: (s.story_order || 0) + 1, updated_at: nowIso() });
+        flushInspectorToState(shotId);
+        const cur = getLiveShot(shotId);
+        if (!cur) return;
+        const copy = Object.assign({}, cur, { id: genId(), label: cur.label ? `${cur.label}*` : '', story_order: (cur.story_order || 0) + 1, updated_at: nowIso() });
         state.shots.push(copy);
         commit({ immediateSave: true });
         refreshShotCardLive(copy.id);
@@ -5010,30 +5165,31 @@ notify pgrst, 'reload schema';`;
         toast('Shot duplicated', 'ok');
       });
       document.getElementById('insDelete').addEventListener('click', () => {
-        if (!confirm(`Delete shot "${s.label || s.title || 'Untitled'}"?`)) return;
+        const cur = getLiveShot(shotId);
+        if (!cur) return;
+        if (!confirm(`Delete shot "${cur.label || cur.title || 'Untitled'}"?`)) return;
         markDeleted('shots', shotId);
         state.shots = state.shots.filter(x => x.id !== shotId);
         commit({ immediateSave: true });
-        closeInspector();
+        closeInspector({ skipFlush: true, skipRefresh: true });
         renderAll();
         toast('Shot deleted');
       });
 
       const handleFieldUpdate = (el) => {
+        const cur = getLiveShot(shotId);
+        if (!cur) return;
         const field = el.dataset.shotField;
-        let val = el.value;
-        if (field === 'scene_num') val = Math.max(1, parseInt(val, 10) || 1);
-        else if (field === 'assigned') val = val === 'true';
-        else if (field === 'shoot_day' || field === 'duration_min' || field === 'buffer_min') val = val === '' ? null : parseInt(val, 10);
-        s[field] = val;
-        s.updated_at = nowIso();
+        const val = parseShotFieldValue(field, el.value);
+        cur[field] = val;
+        cur.updated_at = nowIso();
         if (field === 'label' || field === 'scene_num') {
           const badge = document.getElementById('insBadge');
-          if (badge) badge.textContent = s.label || `SC ${s.scene_num}`;
+          if (badge) badge.textContent = cur.label || `SC ${cur.scene_num}`;
         }
         commit({ debouncedUndo: true });
         refreshShotCardLive(shotId);
-        updateSuggestedPromptLive(s, p);
+        updateSuggestedPromptLive(cur, activeProject());
       };
 
       root.querySelectorAll('[data-shot-field]').forEach(el => {
@@ -5041,9 +5197,9 @@ notify pgrst, 'reload schema';`;
         el.addEventListener('change', () => handleFieldUpdate(el));
       });
 
-      bindMultiSelect('composition', 'Composition', COMPOSITION_OPTIONS, s, shotId);
-      bindMultiSelect('angle', 'Angle', ANGLE_OPTIONS, s, shotId);
-      bindMultiSelect('movement', 'Movement', MOVEMENT_OPTIONS, s, shotId);
+      bindMultiSelect('composition', 'Composition', COMPOSITION_OPTIONS, shotId);
+      bindMultiSelect('angle', 'Angle', ANGLE_OPTIONS, shotId);
+      bindMultiSelect('movement', 'Movement', MOVEMENT_OPTIONS, shotId);
     }
 
     /* =====================================================================
@@ -6144,7 +6300,7 @@ notify pgrst, 'reload schema';`;
       state.scheduleBlocks.forEach(b => markDeleted('scheduleBlocks', b.id));
       state.projects.forEach(p => markDeleted('projects', p.id));
       state = emptyState();
-      closeInspector();
+      closeInspector({ skipFlush: true, skipRefresh: true });
       commit({ immediateSave: true });
       renderAll();
       toast('All data cleared');
@@ -6162,7 +6318,7 @@ notify pgrst, 'reload schema';`;
       else if (activeTab === 'onset') renderOnSet();
       if (!opts.preserveDrawer && ui.inspectorShotId) {
         if (state.shots.find(s => s.id === ui.inspectorShotId)) openInspector(ui.inspectorShotId);
-        else closeInspector();
+        else closeInspector({ skipFlush: true, skipRefresh: true });
       }
     }
 
@@ -6181,7 +6337,7 @@ notify pgrst, 'reload schema';`;
         ui.onSetScene = 'all';
         ui.onSetIndex = 0;
         ui.planDay = 1;
-        closeInspector();
+        closeInspector({ skipFlush: true, skipRefresh: true });
         commit({ skipSync: true, immediateSave: true });
         renderAll();
       });
@@ -6261,7 +6417,7 @@ notify pgrst, 'reload schema';`;
         if (e.key === 'Escape') {
           if (document.getElementById('modalRoot').innerHTML) closeModal();
           else if (ui.openCombos.size) {
-            const s = state.shots.find(x => x.id === ui.inspectorShotId);
+            const s = getLiveShot(ui.inspectorShotId);
             ui.openCombos.clear();
             ui.comboSearch = {};
             if (s) {
@@ -6274,7 +6430,7 @@ notify pgrst, 'reload schema';`;
                 const c = document.getElementById(`multi_${field}`);
                 if (c) {
                   c.innerHTML = renderMultiSelectHtml(field, label, groups, s[field]);
-                  bindMultiSelect(field, label, groups, s, s.id);
+                  bindMultiSelect(field, label, groups, s.id);
                 }
               });
             }
