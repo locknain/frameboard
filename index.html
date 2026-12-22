@@ -1273,6 +1273,26 @@
       border-top: 1px solid var(--border);
     }
     .ins-frame-bar .btn-grow { flex: 1; min-width: 0; }
+    /* Suggested external generator prompt inside Shot Card drawer */
+    .ins-prompt-hdr {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .ins-prompt-text {
+      min-height: 112px;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: var(--text);
+      background: var(--bg-card);
+    }
+    .ins-prompt-hint {
+      margin: 0;
+      font-size: 11.5px;
+      color: var(--text-dim);
+      line-height: 1.4;
+    }
     .drawer-ftr {
       display: flex;
       align-items: center;
@@ -3136,11 +3156,85 @@ notify pgrst, 'reload schema';`;
       return parts.join(', ');
     }
 
+    /**
+     * Builds a complete, standalone storyboard prompt from all visual/story fields
+     * on a Shot Card so it can be copied into any external image generator.
+     */
+    function buildSuggestedStoryboardPrompt(s, project) {
+      if (!s) return '';
+      const clean = v => String(v || '').trim().replace(/\.+$/, '').trim();
+
+      const shotSize = clean(s.shot_size);
+      const angle = clean(s.angle);
+      const composition = clean(s.composition);
+      const action = clean(s.action);
+      const title = clean(s.title);
+      const heading = clean(s.scene_heading);
+      const location = clean(s.location);
+      const cast = clean(s.cast_list);
+      const camera = clean(s.camera);
+      const lens = clean(s.lens);
+      const movementValues = parseComboValues(s.movement);
+      const dynamicMovement = movementValues.filter(m => !/static/i.test(m));
+      const hasStatic = movementValues.some(m => /static/i.test(m));
+
+      // Leave blank until at least one story or visual field is filled in
+      const hasContent = !!(
+        shotSize || angle || composition || action || title ||
+        heading || location || cast || camera || lens || movementValues.length
+      );
+      if (!hasContent) return '';
+
+      const sentences = [];
+
+      // Framing, angle, and composition
+      const framingParts = ['Cinematic storyboard frame'];
+      if (shotSize) framingParts.push(shotSize);
+      if (angle) framingParts.push(angle);
+      if (composition) framingParts.push(`composed with ${composition}`);
+      sentences.push(`${framingParts.join(', ')}.`);
+
+      // Subject and action (falls back to shot title if action is blank)
+      if (cast) sentences.push(`Subject/cast: ${cast}.`);
+      if (action) sentences.push(`Action: ${action}.`);
+      else if (title) sentences.push(`Action: ${title}.`);
+
+      // Setting / location (avoids repeating identical heading & location)
+      const settingParts = [];
+      if (heading) settingParts.push(heading);
+      if (location && location.toLowerCase() !== heading.toLowerCase()) settingParts.push(location);
+      if (settingParts.length) sentences.push(`Setting: ${settingParts.join(', ')}.`);
+
+      // Camera & lens details
+      const gearParts = [];
+      if (camera) gearParts.push(camera);
+      if (lens) gearParts.push(/\blens$/i.test(lens) ? lens : `${lens} lens`);
+      if (gearParts.length) sentences.push(`Camera & optics: ${gearParts.join(', ')}.`);
+
+      // Camera movement cue
+      if (dynamicMovement.length) sentences.push(`Motion feel: ${dynamicMovement.join(' + ')}.`);
+      else if (hasStatic) sentences.push('Locked-off static framing.');
+
+      // Aspect ratio and clean storyboard styling cues
+      const ar = clean(project?.aspect_ratio) || '16:9';
+      sentences.push(`${ar} aspect ratio, clear visual storytelling and readable silhouettes, cinematic lighting, single frame, no text, no watermarks, no panel borders.`);
+
+      return sentences.join(' ');
+    }
+
+    /**
+     * Formats user-friendly ComfyUI connection and CORS/mixed-content hints.
+     */
     function buildComfyConnHint(base, err) {
-      const msg = err?.message || String(err || 'Connection failed');
-      const isMixed = window.location.protocol === 'https:' && /^http:/i.test(base);
-      if (isMixed) {
-        return `${msg} — Hosted HTTPS pages may block local HTTP in Safari/Firefox. Use Chrome/Edge (Allow local network access), open index.html locally, or expose ComfyUI over HTTPS.`;
+      const msg = err?.name === 'AbortError'
+        ? 'Connection timed out'
+        : (err?.message || String(err || 'Connection failed'));
+      if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
+        const isHttps = window.location.protocol === 'https:' && /^http:/i.test(base);
+        if (isHttps) {
+          return `Blocked or unreachable (${msg}). On HTTPS pages, Chrome/Edge may ask for Local Network Access; Safari/Firefox block http:// from https://. Start ComfyUI with --enable-cors-header or open FrameBoard locally.`;
+        }
+        return `Cannot reach ${base} (${msg}). Make sure ComfyUI is running with --enable-cors-header.`;
       }
       return `${msg} — Make sure ComfyUI is running at ${base} with --enable-cors-header.`;
     }
@@ -4487,11 +4581,30 @@ notify pgrst, 'reload schema';`;
       if (window.scrollY !== scrollY) window.scrollTo(0, scrollY);
     }
 
-    /* Persistent Combinable Multi-Select Dropdown Helpers */
+    /**
+     * Updates the read-only suggested prompt box and Copy button state in place
+     * without re-rendering or disturbing focus inside the Shot Card drawer.
+     */
+    function updateSuggestedPromptLive(s, p) {
+      const ta = document.getElementById('insSuggestedPrompt');
+      const copyBtn = document.getElementById('insCopyPrompt');
+      if (!ta) return;
+      const prompt = buildSuggestedStoryboardPrompt(s, p);
+      ta.value = prompt;
+      if (copyBtn) copyBtn.disabled = !prompt;
+    }
+
+    /**
+     * Renders the summary label shown inside a closed/open multi-select trigger.
+     */
     function comboTriggerInnerHtml(selected, label) {
-      if (!selected.length) return `<span class="combo-placeholder">Select ${esc(label.toLowerCase())}...</span>`;
-      if (selected.length === 1) return `<span class="combo-value">${esc(selected[0])}</span>`;
-      return `<span class="combo-value">${selected.length} selected</span>`;
+      if (!selected || !selected.length) {
+        return `<span class="combo-placeholder">Select ${esc(label.toLowerCase())}...</span>`;
+      }
+      const text = selected.length === 1
+        ? selected[0]
+        : `${selected.length} selected \u2014 ${selected.join(' + ')}`;
+      return `<span class="combo-value">${esc(text)}</span>`;
     }
 
     function comboChipsInnerHtml(field, selected) {
@@ -4595,6 +4708,7 @@ notify pgrst, 'reload schema';`;
             syncSummaryAndChips(cur);
             syncOptionRowStates(cur);
             refreshShotCardLive(shotId);
+            updateSuggestedPromptLive(shotObj, activeProject());
           });
         });
       };
@@ -4614,6 +4728,7 @@ notify pgrst, 'reload schema';`;
             syncOptionRowStates(cur);
             syncSummaryAndChips(cur);
             refreshShotCardLive(shotId);
+            updateSuggestedPromptLive(shotObj, activeProject());
           });
         });
       };
@@ -4670,6 +4785,7 @@ notify pgrst, 'reload schema';`;
       ui.inspectorShotId = shotId;
       const imgSrc = s.image_url || s.image_data || '';
       const hasFrameUndo = !!ui.frameUndo[`shot:${shotId}`];
+      const suggestedPrompt = buildSuggestedStoryboardPrompt(s, p);
 
       const root = document.getElementById('drawerRoot');
       root.innerHTML = `
@@ -4800,6 +4916,15 @@ notify pgrst, 'reload schema';`;
                 <textarea class="textarea" id="f_notes" data-shot-field="notes" rows="3" placeholder="Additional crew or continuity notes...">${esc(s.notes)}</textarea>
               </div>
             </div>
+
+            <div class="ins-section">
+              <div class="ins-prompt-hdr">
+                <h4 class="ins-sec-title">Suggested Storyboard Prompt</h4>
+                <button class="btn btn-sm" id="insCopyPrompt" type="button" ${suggestedPrompt ? '' : 'disabled'}>${icon('copy', 13)} Copy Prompt</button>
+              </div>
+              <textarea class="textarea ins-prompt-text" id="insSuggestedPrompt" readonly rows="5" placeholder="Fill in the shot details above (action, shot size, angle, composition, location, camera/lens, movement) to generate a ready-to-copy prompt for any external image generator.">${esc(suggestedPrompt)}</textarea>
+              <p class="ins-prompt-hint">Updates live from your shot details above. Paste into any image generator outside FrameBoard (Gemini, Midjourney, ChatGPT, Firefly, FLUX, etc.).</p>
+            </div>
           </div>
 
           <div class="drawer-ftr">
@@ -4814,6 +4939,41 @@ notify pgrst, 'reload schema';`;
       document.getElementById('drawerBackdrop').addEventListener('click', closeInspector);
       document.getElementById('insClose').addEventListener('click', closeInspector);
       document.getElementById('insDoneBtn').addEventListener('click', closeInspector);
+      // Copy suggested external storyboard prompt with Clipboard API + selection fallback
+      const copyPromptBtn = document.getElementById('insCopyPrompt');
+      copyPromptBtn?.addEventListener('click', async () => {
+        const promptText = buildSuggestedStoryboardPrompt(s, p);
+        if (!promptText) return;
+        let copied = false;
+        try {
+          if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            await navigator.clipboard.writeText(promptText);
+            copied = true;
+          }
+        } catch (_) {}
+        if (!copied) {
+          const ta = document.getElementById('insSuggestedPrompt');
+          if (ta) {
+            ta.focus();
+            ta.select();
+            try { copied = document.execCommand('copy'); } catch (_) {}
+            ta.setSelectionRange(0, 0);
+          }
+        }
+        if (copied) {
+          toast('Suggested prompt copied', 'ok');
+          const origHtml = copyPromptBtn.innerHTML;
+          copyPromptBtn.innerHTML = `${icon('check', 13)} Copied`;
+          copyPromptBtn.classList.add('btn-ok');
+          setTimeout(() => {
+            if (!document.body.contains(copyPromptBtn)) return;
+            copyPromptBtn.innerHTML = origHtml;
+            copyPromptBtn.classList.remove('btn-ok');
+          }, 1500);
+        } else {
+          toast('Select the prompt text and copy manually', 'err');
+        }
+      });
       document.getElementById('insUpload').addEventListener('click', () => triggerImageUpload(d => applyImageToTarget('shot', shotId, d)));
       document.getElementById('insAI').addEventListener('click', () => openComfyModal('shot', shotId));
       document.getElementById('insSketch').addEventListener('click', () => openSketchModal('shot', shotId));
@@ -4873,6 +5033,7 @@ notify pgrst, 'reload schema';`;
         }
         commit({ debouncedUndo: true });
         refreshShotCardLive(shotId);
+        updateSuggestedPromptLive(s, p);
       };
 
       root.querySelectorAll('[data-shot-field]').forEach(el => {
