@@ -9,7 +9,6 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://js.puter.com/v2/"></script>
   <style>
     :root {
       --bg: #0b0b0d;
@@ -858,15 +857,19 @@
     .onset-body { padding: 18px 20px 22px; display: flex; flex-direction: column; gap: 14px; }
     .onset-spec-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(6, minmax(0, 1fr));
       gap: 10px;
     }
     .onset-spec-box {
+      grid-column: span 2;
       background: var(--bg-elev);
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 10px 12px;
       min-width: 0;
+    }
+    .onset-spec-box.spec-wide {
+      grid-column: span 3;
     }
     .onset-spec-label {
       font-size: 10.5px;
@@ -1277,7 +1280,8 @@
       .brand-name { display: none; }
       .proj-select { max-width: 165px; }
       .onset-spec-grid { grid-template-columns: 1fr 1fr; }
-      .onset-spec-grid .spec-composition { grid-column: 1 / -1; }
+      .onset-spec-box { grid-column: auto; }
+      .onset-spec-box.spec-full-m, .onset-spec-box.spec-wide { grid-column: 1 / -1; }
       .toast-host { top: auto; bottom: 82px; right: 12px; left: 12px; align-items: center; }
     }
 
@@ -1339,7 +1343,7 @@
     const SUPA_CFG_KEY = 'frameboard_supa_cfg_v1';
     const SYNC_META_KEY = 'frameboard_sync_meta_v1';
     const STORAGE_BUCKET = 'frameboard-media';
-    const PUTER_PREFS_KEY = 'frameboard_puter_prefs';
+    const COMFY_PREFS_KEY = 'frameboard_comfy_prefs_v1';
 
     const SUPABASE_SQL = `-- FrameBoard — Clean Supabase Schema (Key-Only Auto-Sync, No Sign-In Required)
 -- Paste into Supabase SQL Editor and click Run.
@@ -1793,17 +1797,27 @@ notify pgrst, 'reload schema';`;
       }
     ];
 
-    const PUTER_MODELS = [
-      { id: 'openai/gpt-image-2.6-flare', label: 'GPT Image 2.6 Flare (Default)', isOpenAI: true },
-      { id: 'openai/gpt-image-1', label: 'GPT Image 1', isOpenAI: true },
-      { id: 'sunburst', label: 'Sunburst', isOpenAI: false },
-      { id: 'black-forest-labs/FLUX.2-pro', label: 'FLUX 2 Pro', isOpenAI: false },
-      { id: 'black-forest-labs/FLUX.2-flex', label: 'FLUX 2 Flex', isOpenAI: false },
-      { id: 'xai/grok-2-image', label: 'Grok Imagine', isOpenAI: false },
-      { id: 'stabilityai/stable-diffusion-3.5-large', label: 'Stable Diffusion 3.5 Large', isOpenAI: false },
-      { id: 'google/gemini-2.5-flash-image-preview', label: 'Gemini Flash Image', isOpenAI: false },
-      { id: 'google/gemini-3-pro-image-preview', label: 'Gemini Pro Image', isOpenAI: false },
-      { id: '__custom__', label: 'Custom Model ID...', isOpenAI: false }
+    const DEFAULT_COMFY_URL = 'http://127.0.0.1:8188';
+    const DEFAULT_COMFY_NEGATIVE = 'text, watermark, signature, logo, blurry, low quality, deformed hands, extra fingers, bad anatomy, frame border, panel labels';
+    const COMFY_SAMPLERS = [
+      'dpmpp_2m',
+      'dpmpp_2m_sde',
+      'dpmpp_sde',
+      'dpmpp_3m_sde',
+      'euler',
+      'euler_ancestral',
+      'heun',
+      'uni_pc',
+      'ddim'
+    ];
+    const COMFY_SCHEDULERS = [
+      'karras',
+      'normal',
+      'simple',
+      'sgm_uniform',
+      'exponential',
+      'beta',
+      'ddim_uniform'
     ];
 
     const STYLE_PRESETS = [
@@ -1846,11 +1860,14 @@ notify pgrst, 'reload schema';`;
       return m ? `${m[1]} / ${m[2]}` : '16 / 9';
     }
 
-    function aspectToPuterRatio(ar) {
-      if (ar === '2.39:1' || ar === '2.35:1') return '21:9';
-      if (ar === '1.85:1') return '16:9';
-      if (['16:9', '4:3', '1:1', '9:16', '3:2', '2:3'].includes(ar)) return ar;
-      return '16:9';
+    function aspectToComfySize(ar, resPreset = 'sdxl') {
+      const sd15 = resPreset === 'sd15';
+      if (ar === '2.39:1' || ar === '2.35:1') return sd15 ? { width: 960, height: 400 } : { width: 1536, height: 640 };
+      if (ar === '1.85:1') return sd15 ? { width: 896, height: 480 } : { width: 1344, height: 736 };
+      if (ar === '4:3') return sd15 ? { width: 640, height: 480 } : { width: 1152, height: 896 };
+      if (ar === '1:1') return sd15 ? { width: 512, height: 512 } : { width: 1024, height: 1024 };
+      if (ar === '9:16') return sd15 ? { width: 512, height: 896 } : { width: 768, height: 1344 };
+      return sd15 ? { width: 896, height: 512 } : { width: 1344, height: 768 };
     }
 
     function parseComboValues(val) {
@@ -1966,37 +1983,74 @@ notify pgrst, 'reload schema';`;
       frameUndo: {}
     };
 
-    let puterUI = {
-      model: 'openai/gpt-image-2.6-flare',
-      customModel: '',
-      quality: 'medium',
+    let comfyUI = {
+      url: DEFAULT_COMFY_URL,
+      checkpoint: '',
+      checkpoints: [],
+      samplers: [...COMFY_SAMPLERS],
+      schedulers: [...COMFY_SCHEDULERS],
+      connected: false,
+      checking: false,
+      statusMsg: '',
+      resPreset: 'sdxl',
+      steps: 24,
+      cfg: 6.5,
+      sampler: 'dpmpp_2m',
+      scheduler: 'karras',
+      denoise: 0.65,
+      seed: '',
+      negative: DEFAULT_COMFY_NEGATIVE,
       style: 'cinematic',
       useRef: false,
+      useCustomWorkflow: false,
+      customWorkflow: '',
+      tab: 'basic',
       busy: false,
+      progressText: '',
       target: null,
       prompt: '',
       error: '',
-      signedIn: false,
-      username: ''
+      abortCtrl: null,
+      clientId: genId()
     };
 
-    function loadPuterPrefs() {
+    function loadComfyPrefs() {
       try {
-        const raw = JSON.parse(localStorage.getItem(PUTER_PREFS_KEY) || '{}');
-        if (raw.model) puterUI.model = raw.model;
-        if (raw.customModel) puterUI.customModel = raw.customModel;
-        if (raw.quality) puterUI.quality = raw.quality;
-        if (raw.style) puterUI.style = raw.style;
+        const raw = JSON.parse(localStorage.getItem(COMFY_PREFS_KEY) || '{}');
+        if (typeof raw.url === 'string' && raw.url.trim()) comfyUI.url = raw.url.trim();
+        if (typeof raw.checkpoint === 'string') comfyUI.checkpoint = raw.checkpoint;
+        if (raw.resPreset === 'sd15' || raw.resPreset === 'sdxl') comfyUI.resPreset = raw.resPreset;
+        if (Number.isFinite(Number(raw.steps)) && Number(raw.steps) >= 1) comfyUI.steps = Math.round(Number(raw.steps));
+        if (Number.isFinite(Number(raw.cfg)) && Number(raw.cfg) >= 0) comfyUI.cfg = Number(raw.cfg);
+        if (typeof raw.sampler === 'string' && raw.sampler) comfyUI.sampler = raw.sampler;
+        if (typeof raw.scheduler === 'string' && raw.scheduler) comfyUI.scheduler = raw.scheduler;
+        if (Number.isFinite(Number(raw.denoise))) comfyUI.denoise = Math.min(1, Math.max(0.05, Number(raw.denoise)));
+        if (typeof raw.seed === 'string') comfyUI.seed = raw.seed;
+        if (typeof raw.negative === 'string') comfyUI.negative = raw.negative;
+        if (typeof raw.style === 'string' && raw.style) comfyUI.style = raw.style;
+        if (typeof raw.useRef === 'boolean') comfyUI.useRef = raw.useRef;
+        if (typeof raw.useCustomWorkflow === 'boolean') comfyUI.useCustomWorkflow = raw.useCustomWorkflow;
+        if (typeof raw.customWorkflow === 'string') comfyUI.customWorkflow = raw.customWorkflow;
       } catch (_) {}
     }
 
-    function savePuterPrefs() {
+    function saveComfyPrefs() {
       try {
-        localStorage.setItem(PUTER_PREFS_KEY, JSON.stringify({
-          model: puterUI.model,
-          customModel: puterUI.customModel,
-          quality: puterUI.quality,
-          style: puterUI.style
+        localStorage.setItem(COMFY_PREFS_KEY, JSON.stringify({
+          url: comfyUI.url,
+          checkpoint: comfyUI.checkpoint,
+          resPreset: comfyUI.resPreset,
+          steps: comfyUI.steps,
+          cfg: comfyUI.cfg,
+          sampler: comfyUI.sampler,
+          scheduler: comfyUI.scheduler,
+          denoise: comfyUI.denoise,
+          seed: comfyUI.seed,
+          negative: comfyUI.negative,
+          style: comfyUI.style,
+          useRef: comfyUI.useRef,
+          useCustomWorkflow: comfyUI.useCustomWorkflow,
+          customWorkflow: comfyUI.customWorkflow
         }));
       } catch (_) {}
     }
@@ -2237,16 +2291,20 @@ notify pgrst, 'reload schema';`;
     }
 
     /* =====================================================================
-       SECTION 4 — AUTOMATIC KEY-ONLY SUPABASE SYNC (NO SIGN-IN)
+       SECTION 4 — SUPABASE KEY-ONLY AUTOMATIC SYNC & REALTIME
        ===================================================================== */
-    function defaultSyncMeta() {
+    const SYNC_COLLECTIONS = [
+      { key: 'projects', table: 'fb_projects' },
+      { key: 'shots', table: 'fb_shots' },
+      { key: 'moodItems', table: 'fb_mood_items' },
+      { key: 'scheduleBlocks', table: 'fb_schedule_blocks' }
+    ];
+
+    function emptySyncMeta() {
       return {
-        syncedProjectIds: [],
-        syncedShotIds: [],
-        syncedMoodIds: [],
-        syncedBlockIds: [],
-        pendingDeletes: { projects: [], shots: [], moodItems: [], scheduleBlocks: [] },
-        lastSyncAt: null
+        lastSyncAt: '',
+        syncedIds: { projects: [], shots: [], moodItems: [], scheduleBlocks: [] },
+        pendingDeletes: { projects: [], shots: [], moodItems: [], scheduleBlocks: [] }
       };
     }
 
@@ -2256,178 +2314,142 @@ notify pgrst, 'reload schema';`;
       client: null,
       connected: false,
       syncing: false,
+      syncAgain: false,
       hasUnsyncedLocal: false,
       lastError: '',
-      channel: null,
       pushTimer: null,
-      pullTimer: null,
-      meta: defaultSyncMeta()
+      realtimeTimer: null,
+      channel: null,
+      meta: emptySyncMeta()
     };
+
+    function sanitizeIdListMap(raw) {
+      const base = { projects: [], shots: [], moodItems: [], scheduleBlocks: [] };
+      if (!raw || typeof raw !== 'object') return base;
+      for (const col of SYNC_COLLECTIONS) {
+        if (Array.isArray(raw[col.key])) {
+          base[col.key] = [...new Set(raw[col.key].filter(id => typeof id === 'string' && id))];
+        }
+      }
+      return base;
+    }
 
     function loadSupaConfig() {
       try {
         const cfg = JSON.parse(localStorage.getItem(SUPA_CFG_KEY) || '{}');
-        supa.url = (cfg.url || '').trim();
-        supa.key = (cfg.key || '').trim();
-      } catch (_) {}
+        supa.url = typeof cfg.url === 'string' ? cfg.url.trim().replace(/\/+$/, '') : '';
+        supa.key = typeof cfg.key === 'string' ? cfg.key.trim() : '';
+      } catch (_) {
+        supa.url = '';
+        supa.key = '';
+      }
       try {
-        const meta = JSON.parse(localStorage.getItem(SYNC_META_KEY) || 'null');
-        if (meta && typeof meta === 'object') {
-          supa.meta = {
-            syncedProjectIds: Array.isArray(meta.syncedProjectIds) ? meta.syncedProjectIds : [],
-            syncedShotIds: Array.isArray(meta.syncedShotIds) ? meta.syncedShotIds : [],
-            syncedMoodIds: Array.isArray(meta.syncedMoodIds) ? meta.syncedMoodIds : [],
-            syncedBlockIds: Array.isArray(meta.syncedBlockIds) ? meta.syncedBlockIds : [],
-            pendingDeletes: {
-              projects: Array.isArray(meta.pendingDeletes?.projects) ? meta.pendingDeletes.projects : [],
-              shots: Array.isArray(meta.pendingDeletes?.shots) ? meta.pendingDeletes.shots : [],
-              moodItems: Array.isArray(meta.pendingDeletes?.moodItems) ? meta.pendingDeletes.moodItems : [],
-              scheduleBlocks: Array.isArray(meta.pendingDeletes?.scheduleBlocks) ? meta.pendingDeletes.scheduleBlocks : []
-            },
-            lastSyncAt: meta.lastSyncAt || null
-          };
-        }
-      } catch (_) {}
+        const meta = JSON.parse(localStorage.getItem(SYNC_META_KEY) || '{}');
+        supa.meta = {
+          lastSyncAt: typeof meta.lastSyncAt === 'string' ? meta.lastSyncAt : '',
+          syncedIds: sanitizeIdListMap(meta.syncedIds),
+          pendingDeletes: sanitizeIdListMap(meta.pendingDeletes)
+        };
+      } catch (_) {
+        supa.meta = emptySyncMeta();
+      }
     }
 
     function saveSupaConfig() {
-      try { localStorage.setItem(SUPA_CFG_KEY, JSON.stringify({ url: supa.url, key: supa.key })); } catch (_) {}
+      try {
+        localStorage.setItem(SUPA_CFG_KEY, JSON.stringify({
+          url: supa.url || '',
+          key: supa.key || ''
+        }));
+      } catch (_) {}
     }
 
     function saveSyncMeta() {
-      try { localStorage.setItem(SYNC_META_KEY, JSON.stringify(supa.meta)); } catch (_) {}
+      try {
+        localStorage.setItem(SYNC_META_KEY, JSON.stringify(supa.meta));
+      } catch (_) {}
     }
 
-    function markDeleted(tableKey, id) {
-      if (!id) return;
-      if (!supa.meta.pendingDeletes[tableKey].includes(id)) {
-        supa.meta.pendingDeletes[tableKey].push(id);
-        saveSyncMeta();
+    function markDeleted(collection, id) {
+      if (!id || !supa.meta?.pendingDeletes?.[collection]) return;
+      const list = supa.meta.pendingDeletes[collection];
+      if (!list.includes(id)) list.push(id);
+      if (supa.meta.syncedIds[collection]) {
+        supa.meta.syncedIds[collection] = supa.meta.syncedIds[collection].filter(x => x !== id);
       }
+      saveSyncMeta();
+    }
+
+    function translateSupaError(err) {
+      if (!err) return 'Unknown Supabase error.';
+      const raw = [err.message, err.details, err.hint].filter(Boolean).join(' — ');
+      const code = err.code ? ` [${err.code}]` : '';
+      const msg = raw || String(err);
+      if (/does not exist|PGRST205|42P01/i.test(msg + code)) {
+        return `Database table missing${code}: ${msg}. Open the Database SQL tab, copy the script, and run it in Supabase SQL Editor.`;
+      }
+      if (/row-level security|42501|permission denied/i.test(msg + code)) {
+        return `Permission / RLS error${code}: ${msg}. Re-run the latest Database SQL script in Supabase SQL Editor.`;
+      }
+      if (/malformed array literal/i.test(msg)) {
+        return `Legacy array column error${code}: ${msg}. Re-run the latest Database SQL script to convert array columns to text.`;
+      }
+      if (/violates not-null constraint/i.test(msg)) {
+        return `Legacy NOT NULL column error${code}: ${msg}. Re-run the latest Database SQL script.`;
+      }
+      if (/Invalid API key|JWT|401/i.test(msg + code)) {
+        return `Invalid Supabase API key${code}: ${msg}. Check your Publishable / Anon Key.`;
+      }
+      return `${msg}${code}`;
     }
 
     function updateSyncIndicator() {
       const dot = document.getElementById('syncDot');
-      const mDot = document.getElementById('menuSyncDot');
-      const mLbl = document.getElementById('menuSyncLabel');
+      const menuDot = document.getElementById('menuSyncDot');
+      const menuLabel = document.getElementById('menuSyncLabel');
+
       let cls = '';
       let label = 'Local';
-      let title = 'Local storage only';
+      let title = 'Local only — open Menu → Supabase Sync to connect';
 
-      if (supa.url && supa.key) {
-        if (supa.lastError) {
-          cls = 'err';
-          label = 'Error';
-          title = `Sync error: ${supa.lastError}`;
-        } else if (supa.syncing) {
-          cls = 'syncing';
-          label = 'Syncing...';
-          title = 'Syncing with Supabase...';
-        } else if (supa.connected) {
-          cls = 'ok';
-          label = supa.hasUnsyncedLocal ? 'Saving...' : 'Synced';
-          title = supa.hasUnsyncedLocal ? 'Saving changes to Supabase...' : 'Synced with Supabase';
-        } else {
-          cls = 'warn';
-          label = 'Offline';
-          title = 'Supabase offline';
-        }
+      if (!supa.url || !supa.key) {
+        cls = '';
+        label = 'Local';
+        title = 'Local only — open Menu → Supabase Sync to connect';
+      } else if (supa.lastError) {
+        cls = 'err';
+        label = 'Error';
+        title = `Supabase sync error: ${supa.lastError}`;
+      } else if (supa.syncing) {
+        cls = 'syncing';
+        label = 'Syncing';
+        title = 'Syncing with Supabase...';
+      } else if (supa.connected && supa.hasUnsyncedLocal) {
+        cls = 'warn';
+        label = 'Pending';
+        title = 'Pending local changes — syncing soon';
+      } else if (supa.connected) {
+        cls = 'ok';
+        label = 'Synced';
+        title = supa.meta.lastSyncAt
+          ? `Synced with Supabase (${new Date(supa.meta.lastSyncAt).toLocaleTimeString()})`
+          : 'Connected & auto-syncing with Supabase';
+      } else {
+        cls = 'warn';
+        label = 'Offline';
+        title = 'Supabase configured — working offline';
       }
 
       if (dot) {
-        dot.className = `sync-dot ${cls}`.trim();
+        dot.className = `sync-dot${cls ? ` ${cls}` : ''}`;
         dot.title = title;
-        dot.setAttribute('aria-label', title);
       }
-      if (mDot) mDot.className = `sync-dot ${cls}`.trim();
-      if (mLbl) mLbl.textContent = label;
-    }
-
-    function translateSupaError(err) {
-      const msg = (err && (err.message || err.error_description || err.details || err.hint)) ? String(err.message || err.error_description || err.details || err.hint) : String(err || 'Unknown error');
-      const lower = msg.toLowerCase();
-      if (lower.includes('does not exist') || (lower.includes('relation') && lower.includes('fb_'))) {
-        return `Missing table: ${msg} — Run Database SQL in Supabase SQL Editor.`;
+      if (menuDot) {
+        menuDot.className = `sync-dot${cls ? ` ${cls}` : ''}`;
       }
-      if (lower.includes('column') && (lower.includes('not found') || lower.includes('does not exist') || lower.includes('schema cache'))) {
-        return `Schema outdated: ${msg} — Re-run the Database SQL tab script once.`;
+      if (menuLabel) {
+        menuLabel.textContent = label;
       }
-      if (lower.includes('row-level security') || lower.includes('permission denied')) {
-        return `Access blocked by RLS: ${msg} — Re-run the Database SQL tab script to grant key-only access.`;
-      }
-      return msg;
-    }
-
-    async function connectSupabase(silent = false) {
-      if (!supa.url || !supa.key) {
-        supa.client = null;
-        supa.connected = false;
-        supa.lastError = '';
-        updateSyncIndicator();
-        return false;
-      }
-      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
-        supa.connected = false;
-        supa.lastError = 'Supabase JS library failed to load (check network).';
-        updateSyncIndicator();
-        return false;
-      }
-      try {
-        if (supa.channel && supa.client) {
-          try { supa.client.removeChannel(supa.channel); } catch (_) {}
-          supa.channel = null;
-        }
-        supa.client = window.supabase.createClient(supa.url, supa.key, {
-          auth: { persistSession: false, autoRefreshToken: false }
-        });
-        const { error } = await supa.client.from('fb_projects').select('id').limit(1);
-        if (error) throw error;
-        supa.connected = true;
-        supa.lastError = '';
-        subscribeRealtime();
-        updateSyncIndicator();
-        if (!silent) toast('Supabase connected — auto-sync active', 'ok');
-        await autoSyncWithCloud();
-        return true;
-      } catch (err) {
-        supa.connected = false;
-        supa.lastError = translateSupaError(err);
-        updateSyncIndicator();
-        if (!silent) toast(supa.lastError, 'err', 5000);
-        return false;
-      }
-    }
-
-    function disconnectSupabase() {
-      if (supa.channel && supa.client) {
-        try { supa.client.removeChannel(supa.channel); } catch (_) {}
-      }
-      supa.channel = null;
-      supa.client = null;
-      supa.connected = false;
-      supa.url = '';
-      supa.key = '';
-      supa.lastError = '';
-      supa.meta = defaultSyncMeta();
-      saveSupaConfig();
-      saveSyncMeta();
-      updateSyncIndicator();
-      toast('Disconnected from Supabase');
-    }
-
-    function subscribeRealtime() {
-      if (!supa.client || !supa.connected) return;
-      if (supa.channel) {
-        try { supa.client.removeChannel(supa.channel); } catch (_) {}
-      }
-      const ch = supa.client.channel('frameboard-auto-sync');
-      ['fb_projects', 'fb_shots', 'fb_mood_items', 'fb_schedule_blocks'].forEach(table => {
-        ch.on('postgres_changes', { event: '*', schema: 'public', table }, () => {
-          scheduleAutoSync();
-        });
-      });
-      ch.subscribe();
-      supa.channel = ch;
     }
 
     function schedulePush() {
@@ -2437,414 +2459,533 @@ notify pgrst, 'reload schema';`;
         supa.pushTimer = null;
         autoSyncWithCloud();
       }, 350);
-      updateSyncIndicator();
     }
 
-    function scheduleAutoSync() {
+    function scheduleRealtimeSync() {
       if (!supa.client || !supa.connected) return;
-      if (supa.pullTimer) clearTimeout(supa.pullTimer);
-      supa.pullTimer = setTimeout(() => {
-        supa.pullTimer = null;
+      if (supa.realtimeTimer) clearTimeout(supa.realtimeTimer);
+      supa.realtimeTimer = setTimeout(() => {
+        supa.realtimeTimer = null;
         autoSyncWithCloud();
       }, 400);
     }
 
-    function dataUrlToBlob(dataUrl) {
-      const [head, b64] = String(dataUrl).split(',');
-      const mime = (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
-      const bin = atob(b64 || '');
-      const arr = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
-      return { blob: new Blob([arr], { type: mime }), mime, ext: mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg' };
-    }
-
-    async function ensureUploadedImage(item, folder) {
-      if (!supa.client || !item.image_data || !String(item.image_data).startsWith('data:image/')) {
-        return item.image_url || '';
+    function teardownRealtime() {
+      if (supa.realtimeTimer) {
+        clearTimeout(supa.realtimeTimer);
+        supa.realtimeTimer = null;
       }
-      if (item.image_url && item.image_url.startsWith('http')) {
-        return item.image_url;
+      if (supa.channel && supa.client) {
+        try { supa.client.removeChannel(supa.channel); } catch (_) {}
       }
-      try {
-        const { blob, mime, ext } = dataUrlToBlob(item.image_data);
-        const path = `${item.project_id}/${folder}/${item.id}_${Date.now()}.${ext}`;
-        const { error } = await supa.client.storage.from(STORAGE_BUCKET).upload(path, blob, {
-          contentType: mime,
-          upsert: true
-        });
-        if (error) return item.image_url || '';
-        const { data } = supa.client.storage.from(STORAGE_BUCKET).getPublicUrl(path);
-        const url = data?.publicUrl || '';
-        if (url) item.image_url = url;
-        return url;
-      } catch (_) {
-        return item.image_url || '';
+      supa.channel = null;
+    }
+
+    function toIntVal(v, fallback = 0) {
+      if (v === null || v === undefined || v === '') return fallback;
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.round(n) : fallback;
+    }
+
+    function toNullableInt(v) {
+      if (v === null || v === undefined || v === '') return null;
+      const n = Number(v);
+      return Number.isFinite(n) ? Math.round(n) : null;
+    }
+
+    function toFloatVal(v, fallback = 0) {
+      if (v === null || v === undefined || v === '') return fallback;
+      const n = Number(v);
+      return Number.isFinite(n) ? n : fallback;
+    }
+
+    function serializeForDb(key, item) {
+      const ts = item.updated_at || nowIso();
+      if (key === 'projects') {
+        return {
+          id: item.id,
+          name: String(item.name ?? ''),
+          aspect_ratio: String(item.aspect_ratio || '16:9'),
+          day_start_time: String(item.day_start_time ?? ''),
+          day_starts: (item.day_starts && typeof item.day_starts === 'object' && !Array.isArray(item.day_starts)) ? item.day_starts : {},
+          days: Math.max(1, toIntVal(item.days, 1)),
+          script_text: String(item.script_text ?? ''),
+          updated_at: ts
+        };
+      }
+      if (key === 'shots') {
+        return {
+          id: item.id,
+          project_id: item.project_id,
+          scene_num: Math.max(1, toIntVal(item.scene_num, 1)),
+          scene_heading: String(item.scene_heading ?? ''),
+          story_order: toIntVal(item.story_order, 0),
+          label: String(item.label ?? ''),
+          assigned: item.assigned !== false,
+          title: String(item.title ?? ''),
+          action: String(item.action ?? ''),
+          notes: String(item.notes ?? ''),
+          camera: String(item.camera ?? ''),
+          lens: String(item.lens ?? ''),
+          composition: String(item.composition ?? ''),
+          shot_size: String(item.shot_size ?? ''),
+          angle: String(item.angle ?? ''),
+          movement: String(item.movement ?? ''),
+          fps: String(item.fps ?? ''),
+          cast_list: String(item.cast_list ?? ''),
+          location: String(item.location ?? ''),
+          dept_tags: String(item.dept_tags ?? ''),
+          image_url: String(item.image_url ?? ''),
+          image_data: item.image_url ? '' : String(item.image_data ?? ''),
+          shoot_day: toNullableInt(item.shoot_day),
+          plan_order: toIntVal(item.plan_order, 0),
+          duration_min: toNullableInt(item.duration_min),
+          buffer_min: toNullableInt(item.buffer_min),
+          completed: !!item.completed,
+          updated_at: ts
+        };
+      }
+      if (key === 'moodItems') {
+        return {
+          id: item.id,
+          project_id: item.project_id,
+          title: String(item.title ?? ''),
+          notes: String(item.notes ?? ''),
+          tag: String(item.tag ?? ''),
+          image_url: String(item.image_url ?? ''),
+          image_data: item.image_url ? '' : String(item.image_data ?? ''),
+          x: toFloatVal(item.x, 24),
+          y: toFloatVal(item.y, 24),
+          w: toFloatVal(item.w, 240),
+          h: toFloatVal(item.h, 190),
+          sort_order: toIntVal(item.sort_order, 0),
+          updated_at: ts
+        };
+      }
+      return {
+        id: item.id,
+        project_id: item.project_id,
+        shoot_day: Math.max(1, toIntVal(item.shoot_day, 1)),
+        plan_order: toIntVal(item.plan_order, 0),
+        kind: String(item.kind || 'break'),
+        title: String(item.title ?? ''),
+        location: String(item.location ?? ''),
+        notes: String(item.notes ?? ''),
+        duration_min: toNullableInt(item.duration_min),
+        updated_at: ts
+      };
+    }
+
+    function normalizeFromDb(key, row) {
+      return serializeForDb(key, row);
+    }
+
+    async function uploadDataUrlToStorage(folder, id, dataUrl) {
+      if (!supa.client || !dataUrl || !dataUrl.startsWith('data:image/')) return '';
+      const { blob, mime, ext } = dataUrlToBlob(dataUrl);
+      const path = `${folder}/${id}.${ext}`;
+      const { error } = await supa.client.storage
+        .from(STORAGE_BUCKET)
+        .upload(path, blob, { contentType: mime, upsert: true });
+      if (error) throw error;
+      const { data } = supa.client.storage.from(STORAGE_BUCKET).getPublicUrl(path);
+      return data?.publicUrl ? `${data.publicUrl}?t=${Date.now()}` : '';
+    }
+
+    async function upsertInChunks(table, rows, chunkSize = 50) {
+      for (let i = 0; i < rows.length; i += chunkSize) {
+        const slice = rows.slice(i, i + chunkSize);
+        const { error } = await supa.client.from(table).upsert(slice, { onConflict: 'id' });
+        if (error) throw error;
       }
     }
 
-    function toProjectRow(p) {
-      return {
-        id: p.id,
-        name: String(p.name || ''),
-        aspect_ratio: String(p.aspect_ratio || '16:9'),
-        day_start_time: String(p.day_start_time || ''),
-        day_starts: (p.day_starts && typeof p.day_starts === 'object') ? p.day_starts : {},
-        days: Number.isFinite(Number(p.days)) ? Math.max(1, parseInt(p.days, 10)) : 1,
-        script_text: String(p.script_text || ''),
-        updated_at: p.updated_at || nowIso()
-      };
-    }
+    function reconcileCollection(key, localArr, remoteRows, prevSyncedSet, pendingDelSet) {
+      const localMap = new Map();
+      const remoteMap = new Map();
+      for (const item of localArr) if (item?.id) localMap.set(item.id, item);
+      for (const row of remoteRows) if (row?.id) remoteMap.set(row.id, normalizeFromDb(key, row));
 
-    function toShotRow(s, uploadedUrl) {
-      const url = uploadedUrl || s.image_url || '';
-      return {
-        id: s.id,
-        project_id: s.project_id,
-        scene_num: Number.isFinite(Number(s.scene_num)) ? parseInt(s.scene_num, 10) : 1,
-        scene_heading: String(s.scene_heading || ''),
-        story_order: Number.isFinite(Number(s.story_order)) ? parseInt(s.story_order, 10) : 0,
-        label: String(s.label || ''),
-        assigned: s.assigned !== false,
-        title: String(s.title || ''),
-        action: String(s.action || ''),
-        notes: String(s.notes || ''),
-        camera: String(s.camera || ''),
-        lens: String(s.lens || ''),
-        composition: String(s.composition || ''),
-        shot_size: String(s.shot_size || ''),
-        angle: String(s.angle || ''),
-        movement: String(s.movement || ''),
-        fps: String(s.fps || ''),
-        cast_list: String(s.cast_list || ''),
-        location: String(s.location || ''),
-        dept_tags: String(s.dept_tags || ''),
-        image_url: url,
-        image_data: url ? '' : String(s.image_data || ''),
-        shoot_day: (s.shoot_day === null || s.shoot_day === '' || s.shoot_day === undefined) ? null : parseInt(s.shoot_day, 10),
-        plan_order: Number.isFinite(Number(s.plan_order)) ? parseInt(s.plan_order, 10) : 0,
-        duration_min: (s.duration_min === null || s.duration_min === '' || s.duration_min === undefined) ? null : parseInt(s.duration_min, 10),
-        buffer_min: (s.buffer_min === null || s.buffer_min === '' || s.buffer_min === undefined) ? null : parseInt(s.buffer_min, 10),
-        completed: !!s.completed,
-        updated_at: s.updated_at || nowIso()
-      };
-    }
-
-    function toMoodRow(m, uploadedUrl) {
-      const url = uploadedUrl || m.image_url || '';
-      return {
-        id: m.id,
-        project_id: m.project_id,
-        title: String(m.title || ''),
-        notes: String(m.notes || ''),
-        tag: String(m.tag || ''),
-        image_url: url,
-        image_data: url ? '' : String(m.image_data || ''),
-        x: Number.isFinite(Number(m.x)) ? Number(m.x) : 24,
-        y: Number.isFinite(Number(m.y)) ? Number(m.y) : 24,
-        w: Number.isFinite(Number(m.w)) ? Number(m.w) : 240,
-        h: Number.isFinite(Number(m.h)) ? Number(m.h) : 190,
-        sort_order: Number.isFinite(Number(m.sort_order)) ? parseInt(m.sort_order, 10) : 0,
-        updated_at: m.updated_at || nowIso()
-      };
-    }
-
-    function toBlockRow(b) {
-      return {
-        id: b.id,
-        project_id: b.project_id,
-        shoot_day: Number.isFinite(Number(b.shoot_day)) ? parseInt(b.shoot_day, 10) : 1,
-        plan_order: Number.isFinite(Number(b.plan_order)) ? parseInt(b.plan_order, 10) : 0,
-        kind: String(b.kind || 'break'),
-        title: String(b.title || ''),
-        location: String(b.location || ''),
-        notes: String(b.notes || ''),
-        duration_min: (b.duration_min === null || b.duration_min === '' || b.duration_min === undefined) ? null : parseInt(b.duration_min, 10),
-        updated_at: b.updated_at || nowIso()
-      };
-    }
-
-    function reconcileList(localList, remoteList, syncedIdsArr, pendingDeleteIdsArr, hasUnsyncedLocal) {
-      const syncedSet = new Set(syncedIdsArr || []);
-      const pendingDelSet = new Set(pendingDeleteIdsArr || []);
-      const localMap = new Map(localList.map(x => [x.id, x]));
-      const remoteMap = new Map(remoteList.map(x => [x.id, x]));
       const allIds = new Set([...localMap.keys(), ...remoteMap.keys()]);
-
       const merged = [];
       const toPush = [];
-      let localChanged = false;
+      let changedLocal = false;
 
       for (const id of allIds) {
-        if (pendingDelSet.has(id)) continue;
-        const l = localMap.get(id);
-        const r = remoteMap.get(id);
-        if (l && r) {
-          const lt = Date.parse(l.updated_at || 0) || 0;
-          const rt = Date.parse(r.updated_at || 0) || 0;
-          if (rt > lt && !(hasUnsyncedLocal && lt === rt)) {
-            const kept = Object.assign({}, r);
-            if (!kept.image_data && l.image_data && kept.image_url && kept.image_url === l.image_url) {
-              kept.image_data = l.image_data;
+        if (pendingDelSet.has(id)) {
+          if (localMap.has(id)) changedLocal = true;
+          continue;
+        }
+        const loc = localMap.get(id);
+        const rem = remoteMap.get(id);
+
+        if (loc && rem) {
+          const lt = Date.parse(loc.updated_at || '') || 0;
+          const rt = Date.parse(rem.updated_at || '') || 0;
+          if (lt > rt) {
+            merged.push(loc);
+            toPush.push(loc);
+          } else if (rt > lt) {
+            merged.push(rem);
+            changedLocal = true;
+          } else {
+            if (!loc.image_url && rem.image_url && (key === 'shots' || key === 'moodItems')) {
+              merged.push(rem);
+              changedLocal = true;
+            } else if (loc.image_data && !loc.image_url && !rem.image_url && (key === 'shots' || key === 'moodItems')) {
+              merged.push(loc);
+              toPush.push(loc);
+            } else {
+              merged.push(loc);
             }
-            merged.push(kept);
-            localChanged = true;
-          } else if (lt > rt) {
-            merged.push(l);
-            toPush.push(l);
-          } else {
-            merged.push(l);
           }
-        } else if (l && !r) {
-          if (syncedSet.has(id) && !hasUnsyncedLocal) {
-            localChanged = true;
+        } else if (loc) {
+          if (prevSyncedSet.has(id)) {
+            changedLocal = true;
           } else {
-            merged.push(l);
-            toPush.push(l);
+            merged.push(loc);
+            toPush.push(loc);
           }
-        } else if (!l && r) {
-          merged.push(r);
-          localChanged = true;
+        } else if (rem) {
+          merged.push(rem);
+          changedLocal = true;
         }
       }
 
-      return { merged, toPush, localChanged };
+      return { merged, toPush, changedLocal };
     }
 
-    let _autoSyncQueued = false;
     async function autoSyncWithCloud() {
-      if (!supa.client || !supa.connected) return;
-      if (supa.syncing) { _autoSyncQueued = true; return; }
+      if (!supa.client || !supa.connected) return false;
+      if (supa.syncing) {
+        supa.syncAgain = true;
+        return false;
+      }
       supa.syncing = true;
+      supa.syncAgain = false;
+      supa.hasUnsyncedLocal = false;
+      supa.lastError = '';
       updateSyncIndicator();
 
-      const wasDirtyBeforeStart = supa.hasUnsyncedLocal;
       try {
-        const delMap = [
+        // 1. Flush pending deletes (children before parent projects)
+        const delOrder = [
           { key: 'shots', table: 'fb_shots' },
           { key: 'moodItems', table: 'fb_mood_items' },
           { key: 'scheduleBlocks', table: 'fb_schedule_blocks' },
           { key: 'projects', table: 'fb_projects' }
         ];
-        for (const d of delMap) {
-          const ids = [...new Set(supa.meta.pendingDeletes[d.key] || [])];
-          if (ids.length) {
-            const { error } = await supa.client.from(d.table).delete().in('id', ids);
-            if (error) throw error;
-            supa.meta.pendingDeletes[d.key] = [];
-            saveSyncMeta();
+        for (const col of delOrder) {
+          const ids = supa.meta.pendingDeletes[col.key] || [];
+          if (!ids.length) continue;
+          const { error } = await supa.client.from(col.table).delete().in('id', ids);
+          if (error) throw error;
+          supa.meta.pendingDeletes[col.key] = [];
+          saveSyncMeta();
+        }
+
+        // 2. Fetch current cloud state across all 4 tables
+        const results = await Promise.all(
+          SYNC_COLLECTIONS.map(col => supa.client.from(col.table).select('*'))
+        );
+        const remoteByKey = {};
+        for (let i = 0; i < SYNC_COLLECTIONS.length; i++) {
+          const col = SYNC_COLLECTIONS[i];
+          const res = results[i];
+          if (res.error) throw res.error;
+          remoteByKey[col.key] = Array.isArray(res.data) ? res.data : [];
+        }
+
+        // 3. Reconcile bidirectionally by updated_at
+        let anyLocalChange = false;
+        const pushByKey = {};
+        const mergedByKey = {};
+
+        for (const col of SYNC_COLLECTIONS) {
+          const prevSyncedSet = new Set(supa.meta.syncedIds[col.key] || []);
+          const pendingDelSet = new Set(supa.meta.pendingDeletes[col.key] || []);
+          const out = reconcileCollection(col.key, state[col.key] || [], remoteByKey[col.key], prevSyncedSet, pendingDelSet);
+          mergedByKey[col.key] = out.merged;
+          pushByKey[col.key] = out.toPush;
+          if (out.changedLocal) anyLocalChange = true;
+        }
+
+        // Drop orphaned children whose parent project no longer exists
+        const validProjectIds = new Set(mergedByKey.projects.map(p => p.id));
+        for (const key of ['shots', 'moodItems', 'scheduleBlocks']) {
+          const before = mergedByKey[key].length;
+          mergedByKey[key] = mergedByKey[key].filter(item => validProjectIds.has(item.project_id));
+          pushByKey[key] = pushByKey[key].filter(item => validProjectIds.has(item.project_id));
+          if (mergedByKey[key].length !== before) anyLocalChange = true;
+        }
+
+        // 4. Upload any inline base64 images to Supabase Storage before upserting
+        for (const mediaKey of ['shots', 'moodItems']) {
+          const folder = mediaKey === 'shots' ? 'shots' : 'mood';
+          for (const item of pushByKey[mediaKey]) {
+            if (item.image_data && item.image_data.startsWith('data:image/')) {
+              try {
+                const publicUrl = await uploadDataUrlToStorage(folder, item.id, item.image_data);
+                if (publicUrl) {
+                  item.image_url = publicUrl;
+                  item.image_data = '';
+                  anyLocalChange = true;
+                }
+              } catch (storageErr) {
+                console.warn('FrameBoard Storage upload fallback to inline image:', storageErr);
+              }
+            }
           }
         }
 
-        const [pRes, sRes, mRes, bRes] = await Promise.all([
-          supa.client.from('fb_projects').select('*'),
-          supa.client.from('fb_shots').select('*'),
-          supa.client.from('fb_mood_items').select('*'),
-          supa.client.from('fb_schedule_blocks').select('*')
-        ]);
-        if (pRes.error) throw pRes.error;
-        if (sRes.error) throw sRes.error;
-        if (mRes.error) throw mRes.error;
-        if (bRes.error) throw bRes.error;
-
-        const rp = reconcileList(state.projects, pRes.data || [], supa.meta.syncedProjectIds, supa.meta.pendingDeletes.projects, supa.hasUnsyncedLocal);
-        const rs = reconcileList(state.shots, sRes.data || [], supa.meta.syncedShotIds, supa.meta.pendingDeletes.shots, supa.hasUnsyncedLocal);
-        const rm = reconcileList(state.moodItems, mRes.data || [], supa.meta.syncedMoodIds, supa.meta.pendingDeletes.moodItems, supa.hasUnsyncedLocal);
-        const rb = reconcileList(state.scheduleBlocks, bRes.data || [], supa.meta.syncedBlockIds, supa.meta.pendingDeletes.scheduleBlocks, supa.hasUnsyncedLocal);
-
-        const anyLocalChanged = rp.localChanged || rs.localChanged || rm.localChanged || rb.localChanged;
-
-        if (rp.toPush.length) {
-          const { error } = await supa.client.from('fb_projects').upsert(rp.toPush.map(toProjectRow), { onConflict: 'id' });
-          if (error) throw error;
-        }
-        const validProjIds = new Set(rp.merged.map(p => p.id));
-
-        const shotsToPush = rs.toPush.filter(s => validProjIds.has(s.project_id));
-        if (shotsToPush.length) {
-          const rows = [];
-          for (const s of shotsToPush) {
-            const url = await ensureUploadedImage(s, 'shots');
-            rows.push(toShotRow(s, url));
+        // 5. Upsert local changes (projects first so FK constraints succeed)
+        for (const col of SYNC_COLLECTIONS) {
+          const rows = pushByKey[col.key].map(item => serializeForDb(col.key, item));
+          if (rows.length) {
+            await upsertInChunks(col.table, rows, 50);
           }
-          const { error } = await supa.client.from('fb_shots').upsert(rows, { onConflict: 'id' });
-          if (error) throw error;
         }
 
-        const moodsToPush = rm.toPush.filter(m => validProjIds.has(m.project_id));
-        if (moodsToPush.length) {
-          const rows = [];
-          for (const m of moodsToPush) {
-            const url = await ensureUploadedImage(m, 'mood');
-            rows.push(toMoodRow(m, url));
+        // 6. Commit merged state only if no fresh local edits arrived mid-flight
+        if (!supa.hasUnsyncedLocal) {
+          state.projects = mergedByKey.projects;
+          state.shots = mergedByKey.shots;
+          state.moodItems = mergedByKey.moodItems;
+          state.scheduleBlocks = mergedByKey.scheduleBlocks;
+
+          for (const col of SYNC_COLLECTIONS) {
+            supa.meta.syncedIds[col.key] = state[col.key].map(x => x.id);
           }
-          const { error } = await supa.client.from('fb_mood_items').upsert(rows, { onConflict: 'id' });
-          if (error) throw error;
-        }
+          supa.meta.lastSyncAt = nowIso();
+          saveSyncMeta();
 
-        const blocksToPush = rb.toPush.filter(b => validProjIds.has(b.project_id));
-        if (blocksToPush.length) {
-          const { error } = await supa.client.from('fb_schedule_blocks').upsert(blocksToPush.map(toBlockRow), { onConflict: 'id' });
-          if (error) throw error;
-        }
-
-        if (anyLocalChanged && !(supa.hasUnsyncedLocal && !wasDirtyBeforeStart)) {
-          state.projects = rp.merged;
-          state.shots = rs.merged.filter(s => validProjIds.has(s.project_id));
-          state.moodItems = rm.merged.filter(m => validProjIds.has(m.project_id));
-          state.scheduleBlocks = rb.merged.filter(b => validProjIds.has(b.project_id));
-          if (!state.activeProjectId || !state.projects.find(p => p.id === state.activeProjectId)) {
-            state.activeProjectId = state.projects[0]?.id || null;
+          if (anyLocalChange) {
+            if (state.activeProjectId && !state.projects.find(p => p.id === state.activeProjectId)) {
+              state.activeProjectId = state.projects[0]?.id || null;
+            } else if (!state.activeProjectId && state.projects.length) {
+              state.activeProjectId = state.projects[0].id;
+            }
+            idbSet('state', state);
+            const activeEl = document.activeElement;
+            const editingField = activeEl && /^(input|textarea|select)$/i.test(activeEl.tagName);
+            if (!editingField) {
+              renderAll({ preserveDrawer: true });
+            } else {
+              renderHeaderAndNav();
+            }
           }
-          idbSet('state', state);
-          renderAll({ preserveDrawer: true });
-        } else if (shotsToPush.some(s => s.image_url) || moodsToPush.some(m => m.image_url)) {
-          idbSet('state', state);
+        } else {
+          supa.syncAgain = true;
         }
-
-        supa.meta.syncedProjectIds = state.projects.map(x => x.id);
-        supa.meta.syncedShotIds = state.shots.map(x => x.id);
-        supa.meta.syncedMoodIds = state.moodItems.map(x => x.id);
-        supa.meta.syncedBlockIds = state.scheduleBlocks.map(x => x.id);
-        supa.meta.lastSyncAt = nowIso();
-        saveSyncMeta();
-
-        if (!supa.pushTimer) supa.hasUnsyncedLocal = false;
-        supa.lastError = '';
+        return true;
       } catch (err) {
         supa.lastError = translateSupaError(err);
+        supa.hasUnsyncedLocal = true;
+        console.error('FrameBoard Supabase sync error:', err);
+        return false;
       } finally {
         supa.syncing = false;
         updateSyncIndicator();
-        if (_autoSyncQueued) {
-          _autoSyncQueued = false;
-          setTimeout(() => autoSyncWithCloud(), 250);
+        if (supa.syncAgain && supa.client && supa.connected) {
+          supa.syncAgain = false;
+          schedulePush();
         }
       }
     }
 
-    /* =====================================================================
-       SECTION 5 — IMAGE COMPRESSION & FILE UPLOAD
-       ===================================================================== */
-    function compressImageToDataUrl(source, maxEdge = 1280, quality = 0.82) {
-      return new Promise((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => {
-          let w = img.naturalWidth || img.width;
-          let h = img.naturalHeight || img.height;
-          if (!w || !h) { reject(new Error('Invalid image')); return; }
-          if (Math.max(w, h) > maxEdge) {
-            const scale = maxEdge / Math.max(w, h);
-            w = Math.round(w * scale);
-            h = Math.round(h * scale);
-          }
-          const canvas = document.createElement('canvas');
-          canvas.width = w;
-          canvas.height = h;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#0d0d0f';
-          ctx.fillRect(0, 0, w, h);
-          ctx.drawImage(img, 0, 0, w, h);
-          try {
-            resolve(canvas.toDataURL('image/jpeg', quality));
-          } catch (err) {
-            reject(err);
-          }
-        };
-        img.onerror = () => reject(new Error('Failed to load image'));
-        if (typeof source === 'string') {
-          if (!source.startsWith('data:')) img.crossOrigin = 'anonymous';
-          img.src = source;
-        } else if (source instanceof Blob) {
-          const url = URL.createObjectURL(source);
-          img.onload = () => {
-            let w = img.naturalWidth || img.width;
-            let h = img.naturalHeight || img.height;
-            if (Math.max(w, h) > maxEdge) {
-              const scale = maxEdge / Math.max(w, h);
-              w = Math.round(w * scale);
-              h = Math.round(h * scale);
-            }
-            const canvas = document.createElement('canvas');
-            canvas.width = w; canvas.height = h;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#0d0d0f'; ctx.fillRect(0, 0, w, h);
-            ctx.drawImage(img, 0, 0, w, h);
-            URL.revokeObjectURL(url);
-            resolve(canvas.toDataURL('image/jpeg', quality));
-          };
-          img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Failed to decode image')); };
-          img.src = url;
-        } else {
-          reject(new Error('Unsupported image source'));
+    async function connectSupabase(silent = false) {
+      const url = String(supa.url || '').trim().replace(/\/+$/, '');
+      const key = String(supa.key || '').trim();
+      if (!url || !key) {
+        supa.connected = false;
+        supa.lastError = 'Enter both your Supabase Project URL and Publishable / Anon Key.';
+        updateSyncIndicator();
+        if (!silent) toast(supa.lastError, 'err');
+        return false;
+      }
+      if (!window.supabase || typeof window.supabase.createClient !== 'function') {
+        supa.connected = false;
+        supa.lastError = 'Supabase client library failed to load. Check your internet connection.';
+        updateSyncIndicator();
+        if (!silent) toast(supa.lastError, 'err');
+        return false;
+      }
+
+      teardownRealtime();
+      supa.url = url;
+      supa.key = key;
+      supa.lastError = '';
+
+      try {
+        supa.client = window.supabase.createClient(url, key, {
+          auth: { persistSession: false, autoRefreshToken: false }
+        });
+        const { error } = await supa.client.from('fb_projects').select('id').limit(1);
+        if (error) throw error;
+
+        supa.connected = true;
+        supa.lastError = '';
+        updateSyncIndicator();
+
+        supa.channel = supa.client
+          .channel('frameboard-realtime')
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_projects' }, scheduleRealtimeSync)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_shots' }, scheduleRealtimeSync)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_mood_items' }, scheduleRealtimeSync)
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'fb_schedule_blocks' }, scheduleRealtimeSync)
+          .subscribe();
+
+        const synced = await autoSyncWithCloud();
+        if (!silent) {
+          if (synced) toast('Connected & synced with Supabase', 'ok');
+          else toast(supa.lastError || 'Connected, but initial sync failed', 'err');
         }
-      });
+        return synced;
+      } catch (err) {
+        supa.connected = false;
+        supa.lastError = translateSupaError(err);
+        updateSyncIndicator();
+        if (!silent) toast('Unable to connect to Supabase', 'err');
+        return false;
+      }
     }
 
+    function disconnectSupabase() {
+      if (supa.pushTimer) { clearTimeout(supa.pushTimer); supa.pushTimer = null; }
+      teardownRealtime();
+      supa.client = null;
+      supa.connected = false;
+      supa.syncing = false;
+      supa.syncAgain = false;
+      supa.lastError = '';
+      supa.url = '';
+      supa.key = '';
+      try { localStorage.removeItem(SUPA_CFG_KEY); } catch (_) {}
+      updateSyncIndicator();
+      toast('Disconnected from Supabase');
+    }
+
+    /* =====================================================================
+       SECTION 5 — IMAGE COMPRESSION, UPLOAD & TARGET APPLICATION
+       ===================================================================== */
     let _pendingUploadCb = null;
+
     function triggerImageUpload(cb) {
       _pendingUploadCb = cb;
       const inp = document.getElementById('hiddenFileInput');
+      if (!inp) return;
       inp.value = '';
       inp.click();
     }
 
+    function dataUrlToBlob(dataUrl) {
+      const str = String(dataUrl || '');
+      const commaIdx = str.indexOf(',');
+      if (commaIdx < 0) throw new Error('Invalid image data URL.');
+      const header = str.slice(0, commaIdx);
+      const b64 = str.slice(commaIdx + 1);
+      const mimeMatch = header.match(/data:([^;]+);/i);
+      const mime = mimeMatch ? mimeMatch[1].toLowerCase() : 'image/jpeg';
+      const ext = mime === 'image/png' ? 'png' : (mime === 'image/webp' ? 'webp' : 'jpg');
+      const binary = atob(b64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+      return { blob: new Blob([bytes], { type: mime }), mime, ext };
+    }
+
+    async function compressImageToDataUrl(input, maxDim = 1280, quality = 0.82) {
+      let objectUrl = '';
+      let src = '';
+      if (input instanceof Blob) {
+        objectUrl = URL.createObjectURL(input);
+        src = objectUrl;
+      } else if (typeof input === 'string') {
+        src = input;
+      } else {
+        throw new Error('Unsupported image source.');
+      }
+
+      try {
+        const img = await new Promise((resolve, reject) => {
+          const el = new Image();
+          if (typeof input === 'string' && !input.startsWith('data:') && !input.startsWith('blob:')) {
+            el.crossOrigin = 'anonymous';
+          }
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Failed to decode image.'));
+          el.src = src;
+        });
+        const nw = img.naturalWidth || img.width || 1;
+        const nh = img.naturalHeight || img.height || 1;
+        const scale = Math.min(1, maxDim / Math.max(nw, nh));
+        const w = Math.max(1, Math.round(nw * scale));
+        const h = Math.max(1, Math.round(nh * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#0f0f12';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        return canvas.toDataURL('image/jpeg', quality);
+      } finally {
+        if (objectUrl) URL.revokeObjectURL(objectUrl);
+      }
+    }
+
     function applyImageToTarget(type, id, dataUrl) {
       const p = activeProject();
-      if (!p) return;
-      if (type === 'shot') {
+      if (!p) { toast('Create a project first', 'err'); return; }
+      if (type === 'shot' && id) {
         const s = state.shots.find(x => x.id === id);
         if (!s) return;
-        ui.frameUndo[`shot:${id}`] = { image_url: s.image_url, image_data: s.image_data };
+        ui.frameUndo[`shot:${id}`] = { image_url: s.image_url || '', image_data: s.image_data || '' };
         s.image_data = dataUrl;
         s.image_url = '';
         s.updated_at = nowIso();
         commit({ immediateSave: true });
         refreshShotCardLive(id);
         if (ui.inspectorShotId === id) openInspector(id);
-        toast('Frame saved', 'ok');
-      } else if (type === 'mood') {
+        toast('Shot frame updated', 'ok');
+      } else if (type === 'mood' && id) {
         const m = state.moodItems.find(x => x.id === id);
         if (!m) return;
-        ui.frameUndo[`mood:${id}`] = { image_url: m.image_url, image_data: m.image_data };
         m.image_data = dataUrl;
         m.image_url = '';
         m.updated_at = nowIso();
         commit({ immediateSave: true });
-        renderMoodboard();
-        toast('Moodboard image saved', 'ok');
-      } else if (type === 'new-mood') {
+        if (activeTab === 'moodboard') renderMoodboard();
+        toast('Moodboard image updated', 'ok');
+      } else {
         const m = blankMoodItem(p.id);
         m.image_data = dataUrl;
+        m.image_url = '';
         m.updated_at = nowIso();
         state.moodItems.push(m);
         commit({ immediateSave: true });
-        renderMoodboard();
-        toast('Added to Moodboard', 'ok');
+        if (activeTab === 'moodboard') renderMoodboard();
+        toast('Frame added to Moodboard', 'ok');
       }
     }
 
     /* =====================================================================
-       SECTION 6 — PUTER.JS v2 AI FRAME STUDIO
+       SECTION 6 — COMFYUI AI FRAME STUDIO
        ===================================================================== */
-    async function refreshPuterAuthState() {
-      if (typeof window.puter === 'undefined' || !window.puter.auth) return false;
-      try {
-        const isIn = await window.puter.auth.isSignedIn();
-        puterUI.signedIn = !!isIn;
-        if (isIn) {
-          try {
-            const u = await window.puter.auth.getUser();
-            puterUI.username = u?.username || u?.email || 'Connected';
-          } catch (_) { puterUI.username = 'Connected'; }
-        } else {
-          puterUI.username = '';
-        }
-        return puterUI.signedIn;
-      } catch (_) {
-        puterUI.signedIn = false;
-        puterUI.username = '';
-        return false;
+    function normalizeComfyUrl(raw) {
+      let u = String(raw || '').trim().replace(/\/+$/, '');
+      if (!u) return '';
+      if (!/^https?:\/\//i.test(u)) u = `http://${u}`;
+      return u;
+    }
+
+    // Supports both classic ComfyUI [[...]] and V3 ["COMBO", { options: [...] }] schemas
+    function extractComfyCombo(spec) {
+      if (!Array.isArray(spec)) return [];
+      if (Array.isArray(spec[0])) return spec[0].filter(v => typeof v === 'string');
+      if (spec[0] === 'COMBO' && spec[1] && Array.isArray(spec[1].options)) {
+        return spec[1].options.filter(v => typeof v === 'string');
       }
+      return [];
     }
 
     function buildPromptFromShot(s) {
@@ -2861,207 +3002,643 @@ notify pgrst, 'reload schema';`;
       return parts.join(', ');
     }
 
-    async function openPuterModal(type = 'new-mood', id = null) {
-      puterUI.target = { type, id };
-      puterUI.error = '';
+    function buildComfyConnHint(base, err) {
+      const msg = err?.message || String(err || 'Connection failed');
+      const isMixed = window.location.protocol === 'https:' && /^http:/i.test(base);
+      if (isMixed) {
+        return `${msg} — Hosted HTTPS pages may block local HTTP in Safari/Firefox. Use Chrome/Edge (Allow local network access), open index.html locally, or expose ComfyUI over HTTPS.`;
+      }
+      return `${msg} — Make sure ComfyUI is running at ${base} with --enable-cors-header.`;
+    }
+
+    async function checkComfyConnection(silent = false) {
+      const base = normalizeComfyUrl(comfyUI.url);
+      if (!base) {
+        comfyUI.connected = false;
+        comfyUI.statusMsg = 'Enter your ComfyUI server URL (e.g. http://127.0.0.1:8188).';
+        if (document.getElementById('comfyModalMarker')) renderComfyModal();
+        return false;
+      }
+      comfyUI.url = base;
+      comfyUI.checking = true;
+      comfyUI.error = '';
+      if (document.getElementById('comfyModalMarker')) renderComfyModal();
+
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 7000);
+      try {
+        const [ckptRes, kSamplerRes] = await Promise.allSettled([
+          fetch(`${base}/object_info/CheckpointLoaderSimple`, { signal: ctrl.signal }),
+          fetch(`${base}/object_info/KSampler`, { signal: ctrl.signal })
+        ]);
+        if (ckptRes.status !== 'fulfilled') throw ckptRes.reason;
+        const res = ckptRes.value;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const ckptJson = await res.json();
+        const ckpts = extractComfyCombo(ckptJson?.CheckpointLoaderSimple?.input?.required?.ckpt_name);
+        comfyUI.checkpoints = ckpts;
+
+        if (kSamplerRes.status === 'fulfilled' && kSamplerRes.value.ok) {
+          try {
+            const ksJson = await kSamplerRes.value.json();
+            const smp = extractComfyCombo(ksJson?.KSampler?.input?.required?.sampler_name);
+            const sch = extractComfyCombo(ksJson?.KSampler?.input?.required?.scheduler);
+            if (smp.length) comfyUI.samplers = smp;
+            if (sch.length) comfyUI.schedulers = sch;
+          } catch (_) {}
+        }
+
+        if (ckpts.length && (!comfyUI.checkpoint || !ckpts.includes(comfyUI.checkpoint))) {
+          comfyUI.checkpoint = ckpts[0];
+        }
+        saveComfyPrefs();
+        comfyUI.connected = true;
+        comfyUI.statusMsg = ckpts.length
+          ? `Connected — ${ckpts.length} checkpoint${ckpts.length === 1 ? '' : 's'} detected.`
+          : 'Connected — no checkpoints found in models/checkpoints.';
+        if (!silent) toast('ComfyUI connected', 'ok');
+        return true;
+      } catch (err) {
+        comfyUI.connected = false;
+        comfyUI.statusMsg = buildComfyConnHint(base, err);
+        if (!silent) toast('Unable to reach ComfyUI', 'err');
+        return false;
+      } finally {
+        clearTimeout(timer);
+        comfyUI.checking = false;
+        if (document.getElementById('comfyModalMarker')) renderComfyModal();
+      }
+    }
+
+    function buildDefaultComfyWorkflow(vars) {
+      const wf = {
+        '1': {
+          class_type: 'CheckpointLoaderSimple',
+          inputs: { ckpt_name: vars.CHECKPOINT }
+        },
+        '2': {
+          class_type: 'CLIPTextEncode',
+          inputs: { text: vars.PROMPT, clip: ['1', 1] }
+        },
+        '3': {
+          class_type: 'CLIPTextEncode',
+          inputs: { text: vars.NEGATIVE, clip: ['1', 1] }
+        },
+        '6': {
+          class_type: 'VAEDecode',
+          inputs: { samples: ['5', 0], vae: ['1', 2] }
+        },
+        '7': {
+          class_type: 'SaveImage',
+          inputs: { filename_prefix: 'FrameBoard', images: ['6', 0] }
+        }
+      };
+
+      if (vars.isImg2Img && vars.INPUT_IMAGE) {
+        wf['4'] = {
+          class_type: 'LoadImage',
+          inputs: { image: vars.INPUT_IMAGE }
+        };
+        wf['8'] = {
+          class_type: 'ImageScale',
+          inputs: {
+            image: ['4', 0],
+            upscale_method: 'lanczos',
+            width: vars.WIDTH,
+            height: vars.HEIGHT,
+            crop: 'center'
+          }
+        };
+        wf['9'] = {
+          class_type: 'VAEEncode',
+          inputs: { pixels: ['8', 0], vae: ['1', 2] }
+        };
+        wf['5'] = {
+          class_type: 'KSampler',
+          inputs: {
+            seed: vars.SEED,
+            steps: vars.STEPS,
+            cfg: vars.CFG,
+            sampler_name: vars.SAMPLER,
+            scheduler: vars.SCHEDULER,
+            denoise: vars.DENOISE,
+            model: ['1', 0],
+            positive: ['2', 0],
+            negative: ['3', 0],
+            latent_image: ['9', 0]
+          }
+        };
+      } else {
+        wf['4'] = {
+          class_type: 'EmptyLatentImage',
+          inputs: { width: vars.WIDTH, height: vars.HEIGHT, batch_size: 1 }
+        };
+        wf['5'] = {
+          class_type: 'KSampler',
+          inputs: {
+            seed: vars.SEED,
+            steps: vars.STEPS,
+            cfg: vars.CFG,
+            sampler_name: vars.SAMPLER,
+            scheduler: vars.SCHEDULER,
+            denoise: 1.0,
+            model: ['1', 0],
+            positive: ['2', 0],
+            negative: ['3', 0],
+            latent_image: ['4', 0]
+          }
+        };
+      }
+      return wf;
+    }
+
+    function parseCustomWorkflow(raw) {
+      let parsed;
+      try {
+        parsed = JSON.parse(raw);
+      } catch (err) {
+        throw new Error(`Invalid workflow JSON: ${err.message}`);
+      }
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('Workflow JSON must be an object exported in API format.');
+      }
+      if (Array.isArray(parsed.nodes) && Array.isArray(parsed.links)) {
+        throw new Error('This is a ComfyUI UI workflow file. Use Workflow → Export (API) instead.');
+      }
+      const hasNodes = Object.values(parsed).some(v => v && typeof v === 'object' && typeof v.class_type === 'string');
+      if (!hasNodes) {
+        throw new Error('No ComfyUI nodes found (expected objects with "class_type"). Use Export (API).');
+      }
+      return parsed;
+    }
+
+    function replaceWorkflowPlaceholders(val, vars) {
+      if (typeof val === 'string') {
+        const exact = val.match(/^\{\{([A-Z0-9_]+)\}\}$/);
+        if (exact && Object.prototype.hasOwnProperty.call(vars, exact[1])) {
+          return vars[exact[1]];
+        }
+        return val.replace(/\{\{([A-Z0-9_]+)\}\}/g, (m, k) =>
+          Object.prototype.hasOwnProperty.call(vars, k) ? String(vars[k]) : m
+        );
+      }
+      if (Array.isArray(val)) return val.map(item => replaceWorkflowPlaceholders(item, vars));
+      if (val && typeof val === 'object') {
+        const out = {};
+        for (const [k, v] of Object.entries(val)) out[k] = replaceWorkflowPlaceholders(v, vars);
+        return out;
+      }
+      return val;
+    }
+
+    // Auto-injects prompt, negative, seed, denoise, latent size, and LoadImage when no {{TOKENS}} exist
+    function injectWorkflowInputs(wf, vars) {
+      const followNode = link => (Array.isArray(link) && link.length > 0 && wf[String(link[0])]) ? wf[String(link[0])] : null;
+      let posNode = null;
+      let negNode = null;
+
+      for (const node of Object.values(wf)) {
+        if (!node || typeof node !== 'object' || !node.inputs) continue;
+        const ct = String(node.class_type || '');
+        if (/KSampler/i.test(ct)) {
+          if ('seed' in node.inputs) node.inputs.seed = vars.SEED;
+          if ('noise_seed' in node.inputs) node.inputs.noise_seed = vars.SEED;
+          if (vars.isImg2Img && 'denoise' in node.inputs) node.inputs.denoise = vars.DENOISE;
+          if (!posNode && node.inputs.positive) posNode = followNode(node.inputs.positive);
+          if (!negNode && node.inputs.negative) negNode = followNode(node.inputs.negative);
+        }
+        if ((ct === 'EmptyLatentImage' || ct === 'EmptySD3LatentImage') && !vars.isImg2Img) {
+          if ('width' in node.inputs) node.inputs.width = vars.WIDTH;
+          if ('height' in node.inputs) node.inputs.height = vars.HEIGHT;
+        }
+        if (ct === 'RandomNoise' && 'noise_seed' in node.inputs) node.inputs.noise_seed = vars.SEED;
+        if (ct === 'BasicScheduler' && 'denoise' in node.inputs && vars.isImg2Img) node.inputs.denoise = vars.DENOISE;
+        if (vars.isImg2Img && vars.INPUT_IMAGE && ct === 'LoadImage' && 'image' in node.inputs) {
+          node.inputs.image = vars.INPUT_IMAGE;
+        }
+      }
+
+      const resolveTextNode = (n, depth = 0) => {
+        if (!n || depth > 3 || !n.inputs) return null;
+        if ('text' in n.inputs && typeof n.inputs.text === 'string') return n;
+        if ('clip_l' in n.inputs || 't5xxl' in n.inputs) return n;
+        if (n.inputs.conditioning) return resolveTextNode(followNode(n.inputs.conditioning), depth + 1);
+        return null;
+      };
+
+      const pt = resolveTextNode(posNode);
+      if (pt) {
+        if ('text' in pt.inputs) pt.inputs.text = vars.PROMPT;
+        if ('clip_l' in pt.inputs) pt.inputs.clip_l = vars.PROMPT;
+        if ('t5xxl' in pt.inputs) pt.inputs.t5xxl = vars.PROMPT;
+      }
+      const nt = resolveTextNode(negNode);
+      if (nt) {
+        if ('text' in nt.inputs) nt.inputs.text = vars.NEGATIVE;
+        if ('clip_l' in nt.inputs) nt.inputs.clip_l = vars.NEGATIVE;
+        if ('t5xxl' in nt.inputs) nt.inputs.t5xxl = vars.NEGATIVE;
+      }
+      return wf;
+    }
+
+    async function getRefBlobForComfy(target) {
+      let item = null;
+      if (target?.type === 'shot') item = state.shots.find(x => x.id === target.id);
+      if (target?.type === 'mood') item = state.moodItems.find(x => x.id === target.id);
+      const src = item ? (item.image_data || item.image_url) : '';
+      if (!src) return null;
+      if (src.startsWith('data:image/')) return dataUrlToBlob(src).blob;
+      try {
+        const r = await fetch(src);
+        if (r.ok) return await r.blob();
+      } catch (_) {}
+      const dataUrl = await compressImageToDataUrl(src, 1280, 0.88);
+      return dataUrlToBlob(dataUrl).blob;
+    }
+
+    async function uploadImageToComfy(base, blob, signal) {
+      const fd = new FormData();
+      fd.append('image', blob, `frameboard_ref_${Date.now()}.jpg`);
+      fd.append('type', 'input');
+      fd.append('overwrite', 'true');
+      const res = await fetch(`${base}/upload/image`, { method: 'POST', body: fd, signal });
+      if (!res.ok) throw new Error(`Reference upload failed (HTTP ${res.status})`);
+      const data = await res.json();
+      if (!data?.name) throw new Error('ComfyUI did not return an uploaded filename.');
+      return data.subfolder ? `${data.subfolder}/${data.name}` : data.name;
+    }
+
+    function updateComfyProgressDom(text) {
+      comfyUI.progressText = text;
+      const el = document.getElementById('comfyProgressText');
+      if (el) el.textContent = text;
+    }
+
+    function extractComfyOutputImage(historyEntry) {
+      const outputs = historyEntry?.outputs;
+      if (!outputs || typeof outputs !== 'object') return null;
+      let fallback = null;
+      for (const nodeOut of Object.values(outputs)) {
+        if (!nodeOut || !Array.isArray(nodeOut.images) || !nodeOut.images.length) continue;
+        const saved = nodeOut.images.find(img => img && img.filename && img.type === 'output');
+        if (saved) return saved;
+        if (!fallback && nodeOut.images[0]?.filename) fallback = nodeOut.images[0];
+      }
+      return fallback;
+    }
+
+    async function cancelComfyGenerate() {
+      const base = normalizeComfyUrl(comfyUI.url);
+      if (comfyUI.abortCtrl) {
+        try { comfyUI.abortCtrl.abort(); } catch (_) {}
+        comfyUI.abortCtrl = null;
+      }
+      if (base) {
+        try { fetch(`${base}/interrupt`, { method: 'POST' }).catch(() => {}); } catch (_) {}
+      }
+      comfyUI.busy = false;
+      comfyUI.progressText = '';
+      comfyUI.error = 'Generation cancelled.';
+      if (document.getElementById('comfyModalMarker')) renderComfyModal();
+    }
+
+    async function openComfyModal(type = 'new-mood', id = null) {
+      comfyUI.target = { type, id };
+      comfyUI.error = '';
+      comfyUI.progressText = '';
       if (type === 'shot' && id) {
         const s = state.shots.find(x => x.id === id);
-        puterUI.prompt = buildPromptFromShot(s);
+        comfyUI.prompt = buildPromptFromShot(s);
       } else if (type === 'mood' && id) {
         const m = state.moodItems.find(x => x.id === id);
-        puterUI.prompt = m ? [m.title, m.notes].filter(Boolean).join(', ') : '';
+        comfyUI.prompt = m ? [m.title, m.notes].filter(Boolean).join(', ') : '';
       } else {
-        puterUI.prompt = '';
+        comfyUI.prompt = '';
       }
-      renderPuterModal();
-      await refreshPuterAuthState();
-      if (document.getElementById('puterModalMarker')) renderPuterModal();
+      renderComfyModal();
+      checkComfyConnection(true);
     }
 
-    async function imgElementToDataUrl(res) {
-      let src = res;
-      if (res && typeof res === 'object' && !(res instanceof Blob) && !(res instanceof HTMLImageElement)) {
-        src = res.src || res.url || res.image || res.data || res.result || '';
-      }
-      if (src instanceof HTMLImageElement) {
-        if (!src.complete) {
-          await new Promise((resolve, reject) => { src.onload = resolve; src.onerror = reject; });
-        }
-        try {
-          const c = document.createElement('canvas');
-          const w = src.naturalWidth || src.width || 1024;
-          const h = src.naturalHeight || src.height || 576;
-          const scale = Math.max(w, h) > 1280 ? 1280 / Math.max(w, h) : 1;
-          c.width = Math.round(w * scale);
-          c.height = Math.round(h * scale);
-          const ctx = c.getContext('2d');
-          ctx.drawImage(src, 0, 0, c.width, c.height);
-          return c.toDataURL('image/jpeg', 0.84);
-        } catch (_) {
-          src = src.src;
-        }
-      }
-      if (src instanceof Blob) return await compressImageToDataUrl(src, 1280, 0.84);
-      if (typeof src === 'string' && src.startsWith('data:image/')) return await compressImageToDataUrl(src, 1280, 0.84);
-      if (typeof src === 'string' && /^https?:|^blob:/.test(src)) {
-        try {
-          return await compressImageToDataUrl(src, 1280, 0.84);
-        } catch (_) {
-          try {
-            const r = await fetch(src);
-            const b = await r.blob();
-            return await compressImageToDataUrl(b, 1280, 0.84);
-          } catch (e2) {
-            if (window.puter && window.puter.net && typeof window.puter.net.fetch === 'function') {
-              const r = await window.puter.net.fetch(src);
-              const b = await r.blob();
-              return await compressImageToDataUrl(b, 1280, 0.84);
-            }
-            throw e2;
-          }
-        }
-      }
-      throw new Error('Unexpected image response format from Puter.js');
-    }
-
-    async function runPuterGenerate() {
+    async function runComfyGenerate() {
       const p = activeProject();
-      if (!p) { puterUI.error = 'Create or select a project first.'; renderPuterModal(); return; }
-      if (typeof window.puter === 'undefined' || !window.puter.ai || typeof window.puter.ai.txt2img !== 'function') {
-        puterUI.error = 'Puter.js SDK did not load. Check your connection or ad blocker.';
-        renderPuterModal();
+      if (!p) { comfyUI.error = 'Create or select a project first.'; renderComfyModal(); return; }
+      const base = normalizeComfyUrl(comfyUI.url);
+      if (!base) { comfyUI.error = 'Enter your ComfyUI server URL.'; renderComfyModal(); return; }
+      comfyUI.url = base;
+      const promptBase = (comfyUI.prompt || '').trim();
+      if (!promptBase) { comfyUI.error = 'Enter a description for your frame.'; renderComfyModal(); return; }
+      if (!comfyUI.useCustomWorkflow && !comfyUI.checkpoint.trim()) {
+        comfyUI.error = 'Select or enter a checkpoint model (click Connect to auto-detect).';
+        renderComfyModal();
         return;
       }
-      const promptBase = (puterUI.prompt || '').trim();
-      if (!promptBase) {
-        puterUI.error = 'Enter a description for your frame.';
-        renderPuterModal();
-        return;
-      }
-      const preset = STYLE_PRESETS.find(x => x.id === puterUI.style) || STYLE_PRESETS[0];
-      const fullPrompt = `${promptBase}${preset.suffix}`;
-      const chosenModel = puterUI.model === '__custom__' ? puterUI.customModel.trim() : puterUI.model;
-      if (!chosenModel) {
-        puterUI.error = 'Enter a custom model ID or select a model.';
-        renderPuterModal();
-        return;
-      }
-      const modelMeta = PUTER_MODELS.find(x => x.id === chosenModel);
 
-      puterUI.busy = true;
-      puterUI.error = '';
-      renderPuterModal();
+      const preset = STYLE_PRESETS.find(x => x.id === comfyUI.style) || STYLE_PRESETS[0];
+      const fullPrompt = `${promptBase}${preset.suffix}`;
+      const size = aspectToComfySize(p.aspect_ratio, comfyUI.resPreset);
+      const rawSeed = String(comfyUI.seed || '').trim();
+      const seed = /^\d+$/.test(rawSeed) ? parseInt(rawSeed, 10) : Math.floor(Math.random() * 4294967295);
+      const steps = Math.max(1, Math.min(150, Math.round(Number(comfyUI.steps) || 24)));
+      const cfg = Math.max(0, Math.min(30, Number(comfyUI.cfg)));
+      const denoise = Math.min(1, Math.max(0.05, Number(comfyUI.denoise) || 0.65));
+      saveComfyPrefs();
+
+      const ctrl = new AbortController();
+      comfyUI.abortCtrl = ctrl;
+      comfyUI.busy = true;
+      comfyUI.error = '';
+      comfyUI.progressText = 'Preparing workflow...';
+      renderComfyModal();
 
       try {
-        if (!puterUI.signedIn) {
-          await window.puter.auth.signIn();
-          await refreshPuterAuthState();
-        }
-        const opts = {
-          model: chosenModel,
-          test_mode: false,
-          aspect_ratio: aspectToPuterRatio(p.aspect_ratio)
-        };
-        if (modelMeta && modelMeta.isOpenAI && puterUI.quality) opts.quality = puterUI.quality;
-        if (puterUI.useRef && puterUI.target) {
-          let refItem = null;
-          if (puterUI.target.type === 'shot') refItem = state.shots.find(x => x.id === puterUI.target.id);
-          if (puterUI.target.type === 'mood') refItem = state.moodItems.find(x => x.id === puterUI.target.id);
-          const refSrc = refItem ? (refItem.image_data || refItem.image_url) : '';
-          if (refSrc) opts.input_image = refSrc;
+        let uploadedName = '';
+        if (comfyUI.useRef && comfyUI.target) {
+          const refBlob = await getRefBlobForComfy(comfyUI.target);
+          if (refBlob) {
+            updateComfyProgressDom('Uploading reference frame...');
+            uploadedName = await uploadImageToComfy(base, refBlob, ctrl.signal);
+          }
         }
 
-        const result = await window.puter.ai.txt2img(fullPrompt, opts);
-        const dataUrl = await imgElementToDataUrl(result);
-        applyImageToTarget(puterUI.target?.type || 'new-mood', puterUI.target?.id || null, dataUrl);
+        const vars = {
+          PROMPT: fullPrompt,
+          NEGATIVE: comfyUI.negative || '',
+          CHECKPOINT: comfyUI.checkpoint.trim(),
+          WIDTH: size.width,
+          HEIGHT: size.height,
+          SEED: seed,
+          STEPS: steps,
+          CFG: Number.isFinite(cfg) ? cfg : 6.5,
+          DENOISE: uploadedName ? denoise : 1.0,
+          SAMPLER: comfyUI.sampler || 'dpmpp_2m',
+          SCHEDULER: comfyUI.scheduler || 'karras',
+          INPUT_IMAGE: uploadedName,
+          isImg2Img: !!uploadedName
+        };
+
+        let workflow;
+        if (comfyUI.useCustomWorkflow) {
+          const parsed = parseCustomWorkflow(comfyUI.customWorkflow);
+          if (/\{\{[A-Z0-9_]+\}\}/.test(comfyUI.customWorkflow)) {
+            workflow = replaceWorkflowPlaceholders(parsed, vars);
+          } else {
+            workflow = injectWorkflowInputs(parsed, vars);
+          }
+        } else {
+          workflow = buildDefaultComfyWorkflow(vars);
+        }
+
+        updateComfyProgressDom('Queuing prompt in ComfyUI...');
+        const qRes = await fetch(`${base}/prompt`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt: workflow, client_id: comfyUI.clientId }),
+          signal: ctrl.signal
+        });
+        const qText = await qRes.text();
+        let qJson = {};
+        try { qJson = JSON.parse(qText); } catch (_) {}
+        if (!qRes.ok) {
+          const nodeErr = qJson?.node_errors
+            ? Object.values(qJson.node_errors).map(n => n?.errors?.map(e => `${n.class_type}: ${e.message}`).join('; ')).filter(Boolean).join(' | ')
+            : '';
+          throw new Error(qJson?.error?.message || nodeErr || `ComfyUI rejected prompt (HTTP ${qRes.status})`);
+        }
+        const promptId = qJson.prompt_id;
+        if (!promptId) throw new Error('ComfyUI did not return a prompt_id.');
+
+        const startedAt = Date.now();
+        const maxWaitMs = 5 * 60 * 1000;
+        let pollCount = 0;
+        let outputImg = null;
+
+        while (!outputImg) {
+          if (ctrl.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+          if (Date.now() - startedAt > maxWaitMs) throw new Error('Timed out waiting for ComfyUI (5 min).');
+          await new Promise((resolve, reject) => {
+            const t = setTimeout(resolve, 900);
+            ctrl.signal.addEventListener('abort', () => { clearTimeout(t); reject(new DOMException('Aborted', 'AbortError')); }, { once: true });
+          });
+
+          pollCount++;
+          const elapsed = Math.round((Date.now() - startedAt) / 1000);
+          const hRes = await fetch(`${base}/history/${encodeURIComponent(promptId)}`, { signal: ctrl.signal });
+          if (hRes.ok) {
+            const hData = await hRes.json();
+            const entry = hData?.[promptId];
+            if (entry) {
+              if (entry.status?.status_str === 'error') {
+                const errMsgObj = Array.isArray(entry.status.messages)
+                  ? entry.status.messages.find(m => m && m[0] === 'execution_error')
+                  : null;
+                throw new Error(errMsgObj?.[1]?.exception_message || 'ComfyUI execution failed.');
+              }
+              outputImg = extractComfyOutputImage(entry);
+              if (outputImg) break;
+            }
+          }
+
+          if (pollCount % 2 === 1) {
+            try {
+              const queueRes = await fetch(`${base}/queue`, { signal: ctrl.signal });
+              if (queueRes.ok) {
+                const qState = await queueRes.json();
+                const pendingIdx = (qState?.queue_pending || []).findIndex(item => item && item[1] === promptId);
+                if (pendingIdx >= 0) {
+                  updateComfyProgressDom(`Queued (#${pendingIdx + 1})... ${elapsed}s`);
+                  continue;
+                }
+              }
+            } catch (_) {}
+          }
+          updateComfyProgressDom(`Rendering frame... ${elapsed}s`);
+        }
+
+        updateComfyProgressDom('Saving frame...');
+        const viewUrl = `${base}/view?filename=${encodeURIComponent(outputImg.filename)}&subfolder=${encodeURIComponent(outputImg.subfolder || '')}&type=${encodeURIComponent(outputImg.type || 'output')}`;
+        const imgRes = await fetch(viewUrl, { signal: ctrl.signal });
+        if (!imgRes.ok) throw new Error(`Failed to fetch generated image (HTTP ${imgRes.status})`);
+        const imgBlob = await imgRes.blob();
+        const dataUrl = await compressImageToDataUrl(imgBlob, 1280, 0.84);
+
+        comfyUI.abortCtrl = null;
+        comfyUI.busy = false;
+        comfyUI.progressText = '';
+        applyImageToTarget(comfyUI.target?.type || 'new-mood', comfyUI.target?.id || null, dataUrl);
         closeModal();
       } catch (err) {
-        puterUI.error = err?.message || err?.error?.message || String(err || 'Image generation failed');
+        if (err?.name === 'AbortError') return;
+        comfyUI.error = buildComfyConnHint(base, err);
       } finally {
-        puterUI.busy = false;
-        if (document.getElementById('puterModalMarker')) renderPuterModal();
+        comfyUI.abortCtrl = null;
+        comfyUI.busy = false;
+        comfyUI.progressText = '';
+        if (document.getElementById('comfyModalMarker')) renderComfyModal();
       }
     }
 
-    function renderPuterModal() {
+    function renderComfyModal() {
       const p = activeProject();
-      const targetShot = puterUI.target?.type === 'shot' ? state.shots.find(x => x.id === puterUI.target.id) : null;
-      const targetMood = puterUI.target?.type === 'mood' ? state.moodItems.find(x => x.id === puterUI.target.id) : null;
+      const targetShot = comfyUI.target?.type === 'shot' ? state.shots.find(x => x.id === comfyUI.target.id) : null;
+      const targetMood = comfyUI.target?.type === 'mood' ? state.moodItems.find(x => x.id === comfyUI.target.id) : null;
       const hasRef = !!(targetShot && (targetShot.image_data || targetShot.image_url)) || !!(targetMood && (targetMood.image_data || targetMood.image_url));
-      const modelMeta = PUTER_MODELS.find(x => x.id === puterUI.model);
+      const size = aspectToComfySize(p?.aspect_ratio || '16:9', comfyUI.resPreset);
+      const samplerList = comfyUI.samplers.includes(comfyUI.sampler) ? comfyUI.samplers : [comfyUI.sampler, ...comfyUI.samplers];
+      const schedulerList = comfyUI.schedulers.includes(comfyUI.scheduler) ? comfyUI.schedulers : [comfyUI.scheduler, ...comfyUI.schedulers];
+
+      const statusCls = comfyUI.checking ? '' : (comfyUI.connected ? 'ok' : (comfyUI.statusMsg ? 'warn' : ''));
 
       const html = `
         <div class="modal-backdrop" id="modalBackdrop">
-          <div class="modal" id="puterModalMarker" role="dialog" aria-modal="true" aria-label="AI Frame Studio">
+          <div class="modal modal-lg" id="comfyModalMarker" role="dialog" aria-modal="true" aria-label="AI Frame Studio (ComfyUI)">
             <div class="modal-hdr">
-              <h3>${icon('sparkles', 16)} AI Frame Studio (Puter.js)</h3>
-              <button class="btn btn-icon btn-ghost" data-close-modal="1">${icon('x', 16)}</button>
+              <h3>${icon('sparkles', 16)} AI Frame Studio (ComfyUI)</h3>
+              <button class="btn btn-icon btn-ghost" data-close-modal="1" aria-label="Close">${icon('x', 16)}</button>
             </div>
             <div class="modal-body">
-              <div class="status-box ${puterUI.signedIn ? 'ok' : ''}" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-                <span>${puterUI.signedIn ? `Signed in to Puter as <strong>${esc(puterUI.username)}</strong>` : 'Sign in with your Puter account to generate images with zero API keys.'}</span>
-                <div style="display:flex;gap:6px;">
-                  ${puterUI.signedIn
-                    ? `<button class="btn btn-sm" id="btnPuterSignOut">Sign Out</button>`
-                    : `<button class="btn btn-sm btn-primary" id="btnPuterSignIn">Sign in with Puter</button>`}
+              <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;">
+                <div class="field" style="flex:1;min-width:220px;">
+                  <label for="comfyUrl">ComfyUI Server URL</label>
+                  <input class="input mono" id="comfyUrl" value="${esc(comfyUI.url)}" placeholder="http://127.0.0.1:8188" ${comfyUI.busy ? 'disabled' : ''} />
                 </div>
+                <button class="btn" id="btnComfyConnect" type="button" style="height:var(--control-h);" ${comfyUI.checking || comfyUI.busy ? 'disabled' : ''}>
+                  ${comfyUI.checking ? 'Checking...' : (comfyUI.connected ? 'Refresh Models' : 'Connect')}
+                </button>
               </div>
 
-              ${puterUI.error ? `<div class="status-box err">${esc(puterUI.error)}</div>` : ''}
+              ${comfyUI.statusMsg ? `<div class="status-box ${statusCls}">${esc(comfyUI.statusMsg)}</div>` : ''}
+              ${comfyUI.error ? `<div class="status-box err">${esc(comfyUI.error)}</div>` : ''}
+              ${comfyUI.busy && comfyUI.progressText ? `<div class="status-box" style="display:flex;align-items:center;gap:8px;border-color:rgba(56,189,248,0.35);background:var(--blue-soft);color:#7dd3fc;"><span class="sync-dot syncing"></span><span id="comfyProgressText">${esc(comfyUI.progressText)}</span></div>` : ''}
 
-              <div class="field">
-                <div style="display:flex;justify-content:space-between;align-items:center;">
-                  <label for="puterPrompt">Frame Prompt</label>
-                  ${targetShot ? `<button class="btn btn-sm btn-ghost" id="btnPuterAutoPrompt" type="button">Pull from Shot Card</button>` : ''}
-                </div>
-                <textarea class="textarea" id="puterPrompt" rows="3" placeholder="Describe the framing, action, lighting, and environment...">${esc(puterUI.prompt)}</textarea>
+              <div class="seg" style="align-self:flex-start;">
+                <button type="button" data-comfytab="basic" class="${comfyUI.tab === 'basic' ? 'active' : ''}">Generate</button>
+                <button type="button" data-comfytab="workflow" class="${comfyUI.tab === 'workflow' ? 'active' : ''}">Custom Workflow (API JSON)</button>
               </div>
 
-              <div class="grid-2">
-                <div class="field">
-                  <label for="puterModel">Model</label>
-                  <select class="select" id="puterModel">
-                    ${PUTER_MODELS.map(m => `<option value="${esc(m.id)}" ${puterUI.model === m.id ? 'selected' : ''}>${esc(m.label)}</option>`).join('')}
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="puterStyle">Style Preset</label>
-                  <select class="select" id="puterStyle">
-                    ${STYLE_PRESETS.map(s => `<option value="${esc(s.id)}" ${puterUI.style === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
-                  </select>
-                </div>
-              </div>
+              ${comfyUI.tab === 'basic' ? `
+                ${comfyUI.useCustomWorkflow ? `<div class="status-box warn" style="font-size:12px;">Custom API workflow JSON is enabled — built-in checkpoint/sampler fields below are bypassed unless referenced via <span class="mono">{{TOKEN}}</span> placeholders.</div>` : ''}
 
-              ${puterUI.model === '__custom__' ? `
                 <div class="field">
-                  <label for="puterCustomModel">Custom Puter Model ID</label>
-                  <input class="input mono" id="puterCustomModel" value="${esc(puterUI.customModel)}" placeholder="e.g. google/gemini-2.5-flash-image-preview" />
-                </div>` : ''}
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <label for="comfyPrompt">Frame Prompt</label>
+                    ${targetShot ? `<button class="btn btn-sm btn-ghost" id="btnComfyAutoPrompt" type="button">Pull from Shot Card</button>` : ''}
+                  </div>
+                  <textarea class="textarea" id="comfyPrompt" rows="3" placeholder="Describe the framing, action, lighting, and environment...">${esc(comfyUI.prompt)}</textarea>
+                </div>
 
-              <div class="grid-2">
-                ${modelMeta?.isOpenAI ? `
+                <div class="field">
+                  <div style="display:flex;justify-content:space-between;align-items:center;">
+                    <label for="comfyNegative">Negative Prompt</label>
+                    <button class="btn btn-sm btn-ghost" id="btnComfyResetNeg" type="button">Reset Default</button>
+                  </div>
+                  <input class="input" id="comfyNegative" value="${esc(comfyUI.negative)}" placeholder="Things to avoid..." />
+                </div>
+
+                <div class="grid-2">
                   <div class="field">
-                    <label for="puterQuality">Quality (OpenAI)</label>
-                    <select class="select" id="puterQuality">
-                      ${['low', 'medium', 'high', 'auto'].map(q => `<option value="${q}" ${puterUI.quality === q ? 'selected' : ''}>${q[0].toUpperCase() + q.slice(1)}</option>`).join('')}
+                    <label for="comfyCheckpoint">Checkpoint Model</label>
+                    ${comfyUI.checkpoints.length
+                      ? `<select class="select" id="comfyCheckpoint">
+                          ${comfyUI.checkpoints.map(c => `<option value="${esc(c)}" ${comfyUI.checkpoint === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
+                          ${comfyUI.checkpoint && !comfyUI.checkpoints.includes(comfyUI.checkpoint) ? `<option value="${esc(comfyUI.checkpoint)}" selected>${esc(comfyUI.checkpoint)}</option>` : ''}
+                        </select>`
+                      : `<input class="input mono" id="comfyCheckpoint" value="${esc(comfyUI.checkpoint)}" placeholder="e.g. juggernautXL_v9.safetensors" />`}
+                  </div>
+                  <div class="field">
+                    <label for="comfyStyle">Style Preset</label>
+                    <select class="select" id="comfyStyle">
+                      ${STYLE_PRESETS.map(s => `<option value="${esc(s.id)}" ${comfyUI.style === s.id ? 'selected' : ''}>${esc(s.label)}</option>`).join('')}
                     </select>
-                  </div>` : `<div></div>`}
-                <div class="field">
-                  <label>Aspect Ratio</label>
-                  <div class="input input-static mono">${esc(p?.aspect_ratio || '16:9')} &rarr; ${esc(aspectToPuterRatio(p?.aspect_ratio || '16:9'))}</div>
+                  </div>
                 </div>
-              </div>
 
-              ${hasRef ? `
-                <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-muted);cursor:pointer;">
-                  <input type="checkbox" id="puterUseRef" ${puterUI.useRef ? 'checked' : ''} />
-                  Use current frame image as visual reference (image-to-image)
-                </label>` : ''}
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="comfyResPreset">Resolution Class</label>
+                    <select class="select" id="comfyResPreset">
+                      <option value="sdxl" ${comfyUI.resPreset === 'sdxl' ? 'selected' : ''}>SDXL / FLUX (~1 MP)</option>
+                      <option value="sd15" ${comfyUI.resPreset === 'sd15' ? 'selected' : ''}>SD 1.5 (Fast / Compact)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label>Aspect Ratio &rarr; Size</label>
+                    <div class="input input-static mono" id="comfyAspectReadout">${esc(p?.aspect_ratio || '16:9')} &rarr; ${size.width}&times;${size.height}</div>
+                  </div>
+                </div>
+
+                <div class="grid-2">
+                  <div class="field">
+                    <label for="comfySampler">Sampler</label>
+                    <select class="select mono" id="comfySampler">
+                      ${samplerList.map(s => `<option value="${esc(s)}" ${comfyUI.sampler === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="comfyScheduler">Scheduler</label>
+                    <select class="select mono" id="comfyScheduler">
+                      ${schedulerList.map(s => `<option value="${esc(s)}" ${comfyUI.scheduler === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}
+                    </select>
+                  </div>
+                </div>
+
+                <div class="grid-3">
+                  <div class="field">
+                    <label for="comfySteps">Steps</label>
+                    <input class="input mono" id="comfySteps" type="number" min="1" max="150" value="${esc(comfyUI.steps)}" />
+                  </div>
+                  <div class="field">
+                    <label for="comfyCfg">CFG</label>
+                    <input class="input mono" id="comfyCfg" type="number" min="0" max="30" step="0.5" value="${esc(comfyUI.cfg)}" />
+                  </div>
+                  <div class="field">
+                    <label for="comfySeed">Seed</label>
+                    <input class="input mono" id="comfySeed" value="${esc(comfyUI.seed)}" placeholder="Random" />
+                  </div>
+                </div>
+
+                ${hasRef ? `
+                  <div style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;background:var(--bg-card);border:1px solid var(--border);">
+                    <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text);cursor:pointer;">
+                      <input type="checkbox" id="comfyUseRef" ${comfyUI.useRef ? 'checked' : ''} />
+                      Use current frame as reference (image-to-image)
+                    </label>
+                    ${comfyUI.useRef ? `
+                      <div style="display:flex;align-items:center;gap:10px;">
+                        <span style="font-size:11.5px;color:var(--text-muted);white-space:nowrap;">Denoise</span>
+                        <input type="range" id="comfyDenoise" min="0.05" max="1" step="0.05" value="${esc(comfyUI.denoise)}" style="flex:1;accent-color:var(--accent);" />
+                        <span class="mono" id="comfyDenoiseVal" style="font-size:12px;width:36px;text-align:right;">${Number(comfyUI.denoise).toFixed(2)}</span>
+                      </div>
+                      <span style="font-size:11px;color:var(--text-dim);">Lower keeps sketch/layout tighter; higher reimagines more detail.</span>
+                    ` : ''}
+                  </div>` : ''}
+              ` : `
+                <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text);cursor:pointer;">
+                  <input type="checkbox" id="comfyUseCustomWf" ${comfyUI.useCustomWorkflow ? 'checked' : ''} />
+                  Use custom ComfyUI API workflow JSON
+                </label>
+
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" class="btn btn-sm" id="btnComfyLoadTpl">Load Built-In Template</button>
+                  <button type="button" class="btn btn-sm" id="btnComfyImportWf">${icon('upload', 13)} Import API JSON</button>
+                  <button type="button" class="btn btn-sm btn-ghost" id="btnComfyClearWf">Clear</button>
+                  <input type="file" id="comfyWfFileInput" accept=".json,application/json" class="hidden" />
+                </div>
+
+                <div class="field">
+                  <label for="comfyWfJson">Workflow JSON (ComfyUI Export API Format)</label>
+                  <textarea class="textarea mono" id="comfyWfJson" rows="12" style="font-size:11.5px;line-height:1.45;" placeholder='Paste JSON from ComfyUI: Workflow → Export (API)...'>${esc(comfyUI.customWorkflow)}</textarea>
+                </div>
+
+                <p style="margin:0;font-size:11.5px;color:var(--text-muted);line-height:1.5;">
+                  Optional placeholders: <span class="mono">{{PROMPT}}</span>, <span class="mono">{{NEGATIVE}}</span>, <span class="mono">{{CHECKPOINT}}</span>, <span class="mono">{{WIDTH}}</span>, <span class="mono">{{HEIGHT}}</span>, <span class="mono">{{SEED}}</span>, <span class="mono">{{STEPS}}</span>, <span class="mono">{{CFG}}</span>, <span class="mono">{{DENOISE}}</span>, <span class="mono">{{SAMPLER}}</span>, <span class="mono">{{SCHEDULER}}</span>, <span class="mono">{{INPUT_IMAGE}}</span>.<br />
+                  Plain exported API workflows without placeholders automatically receive your prompt, negative prompt, seed, denoise, <span class="mono">LoadImage</span> (on img2img), and <span class="mono">EmptyLatentImage</span> size.
+                </p>
+              `}
             </div>
             <div class="modal-ftr">
-              <button class="btn" data-close-modal="1">Cancel</button>
-              <button class="btn btn-primary" id="btnPuterGenerate" ${puterUI.busy ? 'disabled' : ''}>
-                ${icon('sparkles', 14)} ${puterUI.busy ? 'Generating...' : 'Generate Frame'}
+              <button class="btn" id="btnComfyCancel" type="button">${comfyUI.busy ? 'Stop Generation' : 'Cancel'}</button>
+              <button class="btn btn-primary" id="btnComfyGenerate" type="button" ${comfyUI.busy ? 'disabled' : ''}>
+                ${icon('sparkles', 14)} ${comfyUI.busy ? 'Generating...' : 'Generate Frame'}
               </button>
             </div>
           </div>
@@ -3069,44 +3646,137 @@ notify pgrst, 'reload schema';`;
 
       document.getElementById('modalRoot').innerHTML = html;
 
-      document.getElementById('btnPuterSignIn')?.addEventListener('click', async () => {
+      document.getElementById('comfyUrl')?.addEventListener('input', e => { comfyUI.url = e.target.value; });
+      document.getElementById('comfyUrl')?.addEventListener('change', e => {
+        comfyUI.url = normalizeComfyUrl(e.target.value);
+        saveComfyPrefs();
+      });
+      document.getElementById('btnComfyConnect')?.addEventListener('click', () => checkComfyConnection(false));
+
+      document.querySelectorAll('[data-comfytab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          comfyUI.tab = btn.dataset.comfytab;
+          renderComfyModal();
+        });
+      });
+
+      document.getElementById('comfyPrompt')?.addEventListener('input', e => { comfyUI.prompt = e.target.value; });
+      document.getElementById('btnComfyAutoPrompt')?.addEventListener('click', () => {
+        comfyUI.prompt = buildPromptFromShot(targetShot);
+        renderComfyModal();
+      });
+      document.getElementById('comfyNegative')?.addEventListener('input', e => {
+        comfyUI.negative = e.target.value; saveComfyPrefs();
+      });
+      document.getElementById('btnComfyResetNeg')?.addEventListener('click', () => {
+        comfyUI.negative = DEFAULT_COMFY_NEGATIVE;
+        saveComfyPrefs();
+        const el = document.getElementById('comfyNegative');
+        if (el) el.value = comfyUI.negative;
+      });
+      document.getElementById('comfyCheckpoint')?.addEventListener('change', e => {
+        comfyUI.checkpoint = e.target.value; saveComfyPrefs();
+      });
+      document.getElementById('comfyCheckpoint')?.addEventListener('input', e => {
+        comfyUI.checkpoint = e.target.value; saveComfyPrefs();
+      });
+      document.getElementById('comfyStyle')?.addEventListener('change', e => {
+        comfyUI.style = e.target.value; saveComfyPrefs();
+      });
+      document.getElementById('comfyResPreset')?.addEventListener('change', e => {
+        comfyUI.resPreset = e.target.value; saveComfyPrefs();
+        const nextSize = aspectToComfySize(p?.aspect_ratio || '16:9', comfyUI.resPreset);
+        const ro = document.getElementById('comfyAspectReadout');
+        if (ro) ro.innerHTML = `${esc(p?.aspect_ratio || '16:9')} &rarr; ${nextSize.width}&times;${nextSize.height}`;
+      });
+      document.getElementById('comfySampler')?.addEventListener('change', e => {
+        comfyUI.sampler = e.target.value; saveComfyPrefs();
+      });
+      document.getElementById('comfyScheduler')?.addEventListener('change', e => {
+        comfyUI.scheduler = e.target.value; saveComfyPrefs();
+      });
+      document.getElementById('comfySteps')?.addEventListener('change', e => {
+        comfyUI.steps = Math.max(1, Math.min(150, parseInt(e.target.value, 10) || 24));
+        saveComfyPrefs();
+      });
+      document.getElementById('comfyCfg')?.addEventListener('change', e => {
+        const v = Number(e.target.value);
+        comfyUI.cfg = Number.isFinite(v) ? Math.max(0, Math.min(30, v)) : 6.5;
+        saveComfyPrefs();
+      });
+      document.getElementById('comfySeed')?.addEventListener('input', e => {
+        comfyUI.seed = e.target.value.replace(/[^\d]/g, '');
+        saveComfyPrefs();
+      });
+      document.getElementById('comfyUseRef')?.addEventListener('change', e => {
+        comfyUI.useRef = e.target.checked; saveComfyPrefs(); renderComfyModal();
+      });
+      document.getElementById('comfyDenoise')?.addEventListener('input', e => {
+        comfyUI.denoise = Math.min(1, Math.max(0.05, Number(e.target.value) || 0.65));
+        const valEl = document.getElementById('comfyDenoiseVal');
+        if (valEl) valEl.textContent = Number(comfyUI.denoise).toFixed(2);
+        saveComfyPrefs();
+      });
+
+      document.getElementById('comfyUseCustomWf')?.addEventListener('change', e => {
+        comfyUI.useCustomWorkflow = e.target.checked; saveComfyPrefs(); renderComfyModal();
+      });
+      document.getElementById('comfyWfJson')?.addEventListener('input', e => {
+        comfyUI.customWorkflow = e.target.value; saveComfyPrefs();
+      });
+      document.getElementById('btnComfyLoadTpl')?.addEventListener('click', () => {
+        const tpl = buildDefaultComfyWorkflow({
+          PROMPT: '{{PROMPT}}',
+          NEGATIVE: '{{NEGATIVE}}',
+          CHECKPOINT: '{{CHECKPOINT}}',
+          WIDTH: '{{WIDTH}}',
+          HEIGHT: '{{HEIGHT}}',
+          SEED: '{{SEED}}',
+          STEPS: '{{STEPS}}',
+          CFG: '{{CFG}}',
+          DENOISE: '{{DENOISE}}',
+          SAMPLER: '{{SAMPLER}}',
+          SCHEDULER: '{{SCHEDULER}}',
+          INPUT_IMAGE: '{{INPUT_IMAGE}}',
+          isImg2Img: !!comfyUI.useRef && hasRef
+        });
+        comfyUI.customWorkflow = JSON.stringify(tpl, null, 2);
+        comfyUI.useCustomWorkflow = true;
+        saveComfyPrefs();
+        renderComfyModal();
+      });
+      document.getElementById('btnComfyClearWf')?.addEventListener('click', () => {
+        comfyUI.customWorkflow = '';
+        comfyUI.useCustomWorkflow = false;
+        saveComfyPrefs();
+        renderComfyModal();
+      });
+      document.getElementById('btnComfyImportWf')?.addEventListener('click', () => {
+        document.getElementById('comfyWfFileInput')?.click();
+      });
+      document.getElementById('comfyWfFileInput')?.addEventListener('change', async e => {
+        const file = e.target.files?.[0];
+        if (!file) return;
         try {
-          if (typeof window.puter === 'undefined' || !window.puter.auth) throw new Error('Puter.js SDK not loaded.');
-          await window.puter.auth.signIn();
-          await refreshPuterAuthState();
-          renderPuterModal();
+          const text = await file.text();
+          parseCustomWorkflow(text);
+          comfyUI.customWorkflow = text;
+          comfyUI.useCustomWorkflow = true;
+          comfyUI.error = '';
+          saveComfyPrefs();
+          renderComfyModal();
+          toast('Custom API workflow loaded', 'ok');
         } catch (err) {
-          puterUI.error = err?.message || 'Sign-in cancelled or failed.';
-          renderPuterModal();
+          comfyUI.error = err.message || 'Invalid JSON file.';
+          renderComfyModal();
         }
       });
-      document.getElementById('btnPuterSignOut')?.addEventListener('click', async () => {
-        try { window.puter?.auth?.signOut?.(); } catch (_) {}
-        puterUI.signedIn = false;
-        puterUI.username = '';
-        renderPuterModal();
+
+      document.getElementById('btnComfyCancel')?.addEventListener('click', () => {
+        if (comfyUI.busy) cancelComfyGenerate();
+        else closeModal();
       });
-      document.getElementById('puterPrompt')?.addEventListener('input', e => { puterUI.prompt = e.target.value; });
-      document.getElementById('btnPuterAutoPrompt')?.addEventListener('click', () => {
-        puterUI.prompt = buildPromptFromShot(targetShot);
-        renderPuterModal();
-      });
-      document.getElementById('puterModel')?.addEventListener('change', e => {
-        puterUI.model = e.target.value; savePuterPrefs(); renderPuterModal();
-      });
-      document.getElementById('puterCustomModel')?.addEventListener('input', e => {
-        puterUI.customModel = e.target.value; savePuterPrefs();
-      });
-      document.getElementById('puterStyle')?.addEventListener('change', e => {
-        puterUI.style = e.target.value; savePuterPrefs();
-      });
-      document.getElementById('puterQuality')?.addEventListener('change', e => {
-        puterUI.quality = e.target.value; savePuterPrefs();
-      });
-      document.getElementById('puterUseRef')?.addEventListener('change', e => {
-        puterUI.useRef = e.target.checked;
-      });
-      document.getElementById('btnPuterGenerate')?.addEventListener('click', runPuterGenerate);
+      document.getElementById('btnComfyGenerate')?.addEventListener('click', runComfyGenerate);
     }
 
     /* =====================================================================
@@ -3236,7 +3906,7 @@ notify pgrst, 'reload schema';`;
             <span id="menuSyncLabel">Local</span>
           </span>
         </button>
-        <button class="menu-item" data-menu="ai-image">${icon('sparkles', 14)} AI Image (Puter.js)</button>
+        <button class="menu-item" data-menu="ai-image">${icon('sparkles', 14)} AI Image (ComfyUI)</button>
         <button class="menu-item" data-menu="project-settings">${icon('edit', 14)} Project Settings</button>
         <div class="menu-sep"></div>
         <button class="menu-item" data-menu="pdf-sb">${icon('printer', 14)} Storyboard PDF</button>
@@ -3254,6 +3924,12 @@ notify pgrst, 'reload schema';`;
     }
 
     function closeModal() {
+      if (comfyUI.abortCtrl) {
+        try { comfyUI.abortCtrl.abort(); } catch (_) {}
+        comfyUI.abortCtrl = null;
+        comfyUI.busy = false;
+        comfyUI.progressText = '';
+      }
       document.getElementById('modalRoot').innerHTML = '';
     }
 
@@ -3604,7 +4280,7 @@ notify pgrst, 'reload schema';`;
       document.querySelectorAll('[data-shot-ai]').forEach(btn => {
         btn.addEventListener('click', e => {
           e.stopPropagation();
-          openPuterModal('shot', btn.dataset.shotAi);
+          openComfyModal('shot', btn.dataset.shotAi);
         });
       });
       document.querySelectorAll('[data-sb-card]').forEach(card => {
@@ -4005,7 +4681,7 @@ notify pgrst, 'reload schema';`;
       document.getElementById('insClose').addEventListener('click', closeInspector);
       document.getElementById('insDoneBtn').addEventListener('click', closeInspector);
       document.getElementById('insUpload').addEventListener('click', () => triggerImageUpload(d => applyImageToTarget('shot', shotId, d)));
-      document.getElementById('insAI').addEventListener('click', () => openPuterModal('shot', shotId));
+      document.getElementById('insAI').addEventListener('click', () => openComfyModal('shot', shotId));
       document.getElementById('insSketch').addEventListener('click', () => openSketchModal('shot', shotId));
       document.getElementById('insUndoFrame')?.addEventListener('click', () => {
         const prev = ui.frameUndo[`shot:${shotId}`];
@@ -4105,7 +4781,7 @@ notify pgrst, 'reload schema';`;
           <div class="empty-state">
             <div class="empty-icon">${icon('palette', 22)}</div>
             <h3>Build Your Visual Mood</h3>
-            <p>Upload reference frames, sketch quick ideas, or generate concepts with Puter.js AI Frame Studio.</p>
+            <p>Upload reference frames, sketch quick ideas, or generate concepts with ComfyUI AI Frame Studio.</p>
             <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">
               <button class="btn btn-primary" id="btnMoodUploadEmpty">${icon('upload', 14)} Upload Photo</button>
               <button class="btn" id="btnMoodAIEmpty">${icon('sparkles', 14)} AI Frame</button>
@@ -4157,13 +4833,13 @@ notify pgrst, 'reload schema';`;
 
       document.querySelectorAll('[data-mv]').forEach(b => b.addEventListener('click', () => { ui.moodView = b.dataset.mv; renderMoodboard(); }));
       document.getElementById('btnMoodSketch')?.addEventListener('click', () => openSketchModal('new-mood'));
-      document.getElementById('btnMoodAI')?.addEventListener('click', () => openPuterModal('new-mood'));
-      document.getElementById('btnMoodAIEmpty')?.addEventListener('click', () => openPuterModal('new-mood'));
+      document.getElementById('btnMoodAI')?.addEventListener('click', () => openComfyModal('new-mood'));
+      document.getElementById('btnMoodAIEmpty')?.addEventListener('click', () => openComfyModal('new-mood'));
       const doNewUpload = () => triggerImageUpload(d => applyImageToTarget('new-mood', null, d));
       document.getElementById('btnMoodUpload')?.addEventListener('click', doNewUpload);
       document.getElementById('btnMoodUploadEmpty')?.addEventListener('click', doNewUpload);
 
-      document.querySelectorAll('[data-mood-ai]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openPuterModal('mood', b.dataset.moodAi); }));
+      document.querySelectorAll('[data-mood-ai]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); openComfyModal('mood', b.dataset.moodAi); }));
       document.querySelectorAll('[data-mood-up]').forEach(b => b.addEventListener('click', e => {
         e.stopPropagation();
         const id = b.dataset.moodUp;
@@ -4661,6 +5337,11 @@ notify pgrst, 'reload schema';`;
                     <button class="btn btn-sm" id="btnOnSetEdit">${icon('edit', 13)} Edit Shot</button>
                   </div>
 
+                  <div class="onset-action-box">
+                    <div class="onset-spec-label" style="margin-bottom:6px;">Action</div>
+                    <div class="onset-action-text">${cur.action ? esc(cur.action) : `<span style="color:var(--text-dim);font-style:italic;">No action specified.</span>`}</div>
+                  </div>
+
                   <div class="onset-spec-grid">
                     <div class="onset-spec-box">
                       <div class="onset-spec-label">Camera</div>
@@ -4670,22 +5351,23 @@ notify pgrst, 'reload schema';`;
                       <div class="onset-spec-label">Lens</div>
                       <div class="onset-spec-val">${esc(cur.lens || '\u2014')}</div>
                     </div>
-                    <div class="onset-spec-box spec-composition">
+                    <div class="onset-spec-box spec-full-m">
+                      <div class="onset-spec-label">Shot Size</div>
+                      <div class="onset-spec-val">${esc(cur.shot_size || '\u2014')}</div>
+                    </div>
+                    <div class="onset-spec-box spec-wide">
                       <div class="onset-spec-label">Composition</div>
                       <div class="onset-spec-val">${esc(cur.composition || '\u2014')}</div>
                     </div>
+                    <div class="onset-spec-box spec-wide">
+                      <div class="onset-spec-label">Movement</div>
+                      <div class="onset-spec-val">${esc(cur.movement || '\u2014')}</div>
+                    </div>
                   </div>
 
-                  <div class="onset-action-box">
-                    <div class="onset-spec-label" style="margin-bottom:6px;">Action</div>
-                    <div class="onset-action-text">${cur.action ? esc(cur.action) : `<span style="color:var(--text-dim);font-style:italic;">No action specified.</span>`}</div>
-                  </div>
-
-                  ${[cur.shot_size, cur.angle, cur.movement, cur.fps ? `${cur.fps} fps` : '', cur.location, cur.cast_list].some(Boolean) ? `
+                  ${[cur.angle, cur.fps ? `${cur.fps} fps` : '', cur.location, cur.cast_list].some(Boolean) ? `
                     <div style="display:flex;flex-wrap:wrap;gap:6px;">
-                      ${cur.shot_size ? `<span class="badge">${esc(cur.shot_size)}</span>` : ''}
                       ${cur.angle ? `<span class="badge">${esc(cur.angle)}</span>` : ''}
-                      ${cur.movement ? `<span class="badge">${esc(cur.movement)}</span>` : ''}
                       ${cur.fps ? `<span class="badge mono">${esc(cur.fps)} fps</span>` : ''}
                       ${cur.location ? `<span class="badge">${esc(cur.location)}</span>` : ''}
                       ${cur.cast_list ? `<span class="badge">${esc(cur.cast_list)}</span>` : ''}
@@ -5144,7 +5826,7 @@ notify pgrst, 'reload schema';`;
         overflowMenu.classList.add('hidden');
         const act = item.dataset.menu;
         if (act === 'supabase-sync') openSupabaseModal('conn');
-        else if (act === 'ai-image') openPuterModal(ui.inspectorShotId ? 'shot' : 'new-mood', ui.inspectorShotId || null);
+        else if (act === 'ai-image') openComfyModal(ui.inspectorShotId ? 'shot' : 'new-mood', ui.inspectorShotId || null);
         else if (act === 'project-settings') { const p = activeProject(); if (p) openProjectModal(p); else openProjectModal(); }
         else if (act === 'pdf-sb') printStoryboard();
         else if (act === 'pdf-call') printCallSheet();
@@ -5280,7 +5962,7 @@ notify pgrst, 'reload schema';`;
     }
 
     async function boot() {
-      loadPuterPrefs();
+      loadComfyPrefs();
       loadSupaConfig();
       await loadState();
       pushUndoImmediate();
